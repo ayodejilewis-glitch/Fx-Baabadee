@@ -4,6 +4,8 @@
 [![Live site](https://img.shields.io/website?url=https%3A%2F%2Fayodejilewis-glitch.github.io%2FFx-Baabadee%2F&label=live%20site&logo=github)](https://ayodejilewis-glitch.github.io/Fx-Baabadee/)
 [![Tests](https://img.shields.io/badge/tests-32%2F32%20passing-brightgreen)](test/)
 
+**Badges:** 🚀 **GitHub Pages deploy** — status of the latest automatic site deployment (every push to `main` rebuilds the site) · 🌐 **Live site** — whether the public app URL is up (click to open it) · ✅ **Tests** — the Node test suite covering the chart-vision analyzer, tools, journal and chat engine.
+
 A self-contained forex analysis web app — upload a chart screenshot and get an expert-style **BUY / SELL / HOLD** verdict with a **confidence level**, live rates, trading tools and an interactive AI assistant.
 
 > ⚠️ Educational tool only. Not financial advice.
