@@ -83,6 +83,27 @@ test("confidence is bounded and reacts to quality/volatility", () => {
   assert.ok(hi <= 94 && lo >= 35);
 });
 
+test("directional verdicts never sit below 50% confidence; HOLD stays in a low band", () => {
+  const weakSell = A.computeConfidence(20, 0.5, 0.02, "1m", "SELL");
+  assert.ok(weakSell >= 50 && weakSell <= 94, `directional conf=${weakSell}`);
+  const weakBuy = A.computeConfidence(22, 0.6, 0.02, "5m", "BUY");
+  assert.ok(weakBuy >= 50 && weakBuy <= 94, `directional conf=${weakBuy}`);
+  const hold = A.computeConfidence(8, 0.9, 0.004, "1D", "HOLD");
+  assert.ok(hold >= 30 && hold <= 60, `hold conf=${hold}`);
+});
+
+test("RSI extremes carry no directional credit in scoring", () => {
+  const overbought = A.computeIndicators(synthSeries("up"));
+  const rsiPartHigh = A.scoreSignal(overbought).parts.find(p => p.key === "rsi");
+  if (overbought.rsi >= 70) assert.equal(rsiPartHigh.score, 0, `rsi=${overbought.rsi} should be neutralized`);
+  const oversold = { ...overbought, rsi: 24 };
+  const rsiPartLow = A.scoreSignal(oversold).parts.find(p => p.key === "rsi");
+  assert.equal(rsiPartLow.score, 0, "RSI 24 should be neutralized, not counted bearish");
+  const mid = { ...overbought, rsi: 45 };
+  const rsiPartMid = A.scoreSignal(mid).parts.find(p => p.key === "rsi");
+  assert.ok(rsiPartMid.score < 0, "RSI 45 should still read bearish");
+});
+
 test("buildTradePlan maps levels with range metadata", () => {
   const ind = A.computeIndicators(synthSeries("up"));
   const plan = A.buildTradePlan("BUY", ind, { rangeHigh: 1.1, rangeLow: 1.0, currentPrice: 1.08, priceDecimals: 4 });

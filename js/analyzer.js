@@ -242,10 +242,10 @@
     const emaDiff = (ind.fast - ind.slow) / (ind.range || 1e-9) * 6;
     parts.push({ key: "ema", weight: 0.20, score: clamp(emaDiff, -1, 1) });
 
-    // 3. RSI (15%) — momentum, and extremes fade (mean reversion)
+    // 3. RSI (15%) — momentum; at extremes momentum carries no directional credit (wait for reversal)
     let rsiScore = (ind.rsi - 50) / 30;
-    if (ind.rsi > 72) rsiScore = -(ind.rsi - 72) / 15; // overbought: fade the move
-    if (ind.rsi < 28) rsiScore = (28 - ind.rsi) / 15;  // oversold: buy-the-dip bias
+    if (ind.rsi >= 70) rsiScore = 0;
+    if (ind.rsi <= 30) rsiScore = 0;
     parts.push({ key: "rsi", weight: 0.15, score: clamp(rsiScore, -1, 1) });
 
     // 4. Market structure (20%)
@@ -265,13 +265,14 @@
     return { action: "HOLD", tone: "neutral" };
   }
 
-  function computeConfidence(score, quality, volatility, tf) {
+  function computeConfidence(score, quality, volatility, tf, action) {
     const strength = Math.min(1, Math.abs(score) / 60);
     const qFactor = 0.55 + 0.45 * Math.min(1, quality * 1.35);
     const vPenalty = 1 / (1 + volatility * 55);
     const tfFactor = tfProfile(tf).conf;
-    const conf = (38 + strength * 55) * qFactor * vPenalty * tfFactor;
-    return Math.round(Math.max(35, Math.min(94, conf)));
+    const raw = strength * 46 * qFactor * vPenalty * tfFactor;
+    if (action === "HOLD") return Math.round(Math.max(30, Math.min(60, 30 + raw * 0.7)));
+    return Math.round(Math.max(50, Math.min(94, 50 + raw)));
   }
 
   /* ---------------- price mapping + trade plan ---------------- */
@@ -351,7 +352,7 @@
     const ind = computeIndicators(ex.points);
     const { total, parts } = scoreSignal(ind);
     const { action, tone } = decideSignal(total);
-    const conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe);
+    const conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, action);
     const plan = buildTradePlan(action, ind, meta);
     const narrative = buildNarrative(action, ind, plan, meta, conf);
 
@@ -360,6 +361,7 @@
       indicators: {
         rsi: Math.round(ind.rsi * 10) / 10,
         structure: ind.structure.label,
+        structureCode: ind.structure.code,
         volatility: Math.round(ind.volatility * 10000) / 10000,
         posInRange: Math.round(ind.posInRange * 100),
         trendDir: ind.slopeNorm > 0.02 ? "up" : ind.slopeNorm < -0.02 ? "down" : "flat"

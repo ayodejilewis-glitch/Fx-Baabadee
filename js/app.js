@@ -264,6 +264,13 @@
     }, 350);
   });
 
+  function pipNote(from, to, meta) {
+    if (!meta || !meta.pair || from == null || to == null) return "";
+    const dec = F.pipSize(meta.pair.toUpperCase().replace("/", ""));
+    const pips = Math.round(Math.abs(from - to) / Math.pow(10, -dec));
+    return pips + " pips";
+  }
+
   function showVerdict(r, meta) {
     $("analysisEmpty").classList.add("hidden");
     $("analysisBody").classList.remove("hidden");
@@ -276,24 +283,40 @@
     $("confNum").textContent = r.confidence + "%";
     const CIRC = 326.7;
     const arc = $("confArc");
-    arc.style.strokeDashoffset = CIRC * (1 - r.confidence / 100);
     arc.style.stroke = r.confidence >= 70 ? "#22c55e" : r.confidence >= 55 ? "#f59e0b" : "#ef4444";
     arc.style.strokeDashoffset = CIRC - CIRC * r.confidence / 100;
+
+    const qBadge = $("qualityBadge");
+    const qTier = r.quality >= 75 ? ["HIGH Quality", "q-high"] : r.quality >= 50 ? ["MEDIUM Quality", "q-mid"] : ["LOW Quality", "q-low"];
+    qBadge.textContent = qTier[0];
+    qBadge.className = "quality-badge " + qTier[1];
 
     $("scoreBar").style.left = Math.max(0, Math.min(100, (r.score + 100) / 2)) + "%";
 
     const p = r.plan;
+    const rr1 = p.rr ? Math.round(p.rr * 10) / 10 : null;
+    const note = (a, b) => { const n = pipNote(a, b, meta); return n && rr1 ? `${n} (1:${rr1} RRR)` : n; };
+    const rel = p.canMap ? "" : " (chart-relative)";
+
+    if (r.action === "HOLD") {
+      $("rrChip").textContent = "R:R —";
+      $("levelsGrid").innerHTML = `
+        <div class="level level-entry"><span class="level-k">Entry reference</span><b class="level-v">${p.fmt(p.entry)}${rel}</b><i class="level-note">no trade — stand aside until a directional signal fires</i></div>
+        <div class="level level-neutral"><span class="level-k">Stop loss</span><b class="level-v">—</b><i class="level-note">set once a BUY / SELL signal confirms</i></div>
+        <div class="level level-neutral"><span class="level-k">Take profit 1 (partials)</span><b class="level-v">—</b><i class="level-note">set once a BUY / SELL signal confirms</i></div>
+        <div class="level level-neutral"><span class="level-k">Additional take profit — TP2 (runner)</span><b class="level-v">—</b><i class="level-note">set once a BUY / SELL signal confirms</i></div>`;
+    } else {
+      $("rrChip").textContent = "R:R " + (rr1 ? rr1 + ":1" : "—");
+      $("levelsGrid").innerHTML = `
+        <div class="level level-entry"><span class="level-k">Entry price${meta.pair ? " · " + esc(meta.pair.toUpperCase()) : ""}</span><b class="level-v">${p.fmt(p.entry)}${rel}</b></div>
+        <div class="level level-stop"><span class="level-k">Stop loss</span><b class="level-v">${p.fmt(p.stop)}</b><i class="level-note">${esc(note(p.entry, p.stop))}</i></div>
+        <div class="level level-tp"><span class="level-k">Take profit 1 (partials)</span><b class="level-v">${p.fmt(p.tp1)}</b><i class="level-note">${esc(note(p.entry, p.tp1))}</i></div>
+        <div class="level level-tp"><span class="level-k">Additional take profit — TP2 (runner)</span><b class="level-v">${p.fmt(p.tp2)}</b><i class="level-note">${esc(note(p.entry, p.tp2))}</i></div>`;
+    }
+
+    $("structureLabel").textContent = String(r.indicators.structureCode || "range").replace("-", " ").toUpperCase();
     const prof = A.tfProfile(meta.timeframe);
-    $("tradePlan").innerHTML = `<table class="plan-table">
-      <tr><td>Action</td><td class="val ${r.action === "BUY" ? "tp" : r.action === "SELL" ? "sl" : ""}">${r.action}${meta.pair ? " — " + esc(meta.pair.toUpperCase()) : ""}</td></tr>
-      <tr><td>Timeframe · Hold</td><td class="val">${meta.timeframe ? esc(meta.timeframe) + " — " + esc(prof.hold) : "Auto — " + esc(prof.hold)}</td></tr>
-      <tr><td>Suggested entry zone</td><td class="val">${p.fmt(p.entry)}${p.canMap ? "" : " (chart-relative)"}</td></tr>
-      <tr><td>Stop loss</td><td class="val sl">${p.fmt(p.stop)}</td></tr>
-      <tr><td>Take profit 1 (partials)</td><td class="val tp">${p.fmt(p.tp1)}</td></tr>
-      <tr><td>Take profit 2 (runner)</td><td class="val tp">${p.fmt(p.tp2)}</td></tr>
-      <tr><td>Risk : Reward (to TP1)</td><td class="val">${p.rr ? "1 : " + p.rr : "—"}</td></tr>
-      <tr><td>RSI(14) / Volatility</td><td class="val">${r.indicators.rsi} · ${(r.indicators.volatility * 100).toFixed(2)}%/bar</td></tr>
-    </table>`;
+    $("tfHoldLabel").textContent = meta.timeframe ? `${meta.timeframe} — ${prof.hold}` : `Auto — ${prof.hold}`;
 
     $("analysisText").textContent = r.narrative;
   }

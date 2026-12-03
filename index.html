@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Imperium-FX — AI Forex Chart Analysis & Live Signals</title>
 <meta name="description" content="Upload a forex chart and get AI-powered BUY/SELL/HOLD recommendations with confidence levels, live rates, trading tools and an interactive assistant.">
-<link rel="stylesheet" href="css/styles.css?v=9">
+<link rel="stylesheet" href="css/styles.css?v=10">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
 </head>
 <body>
@@ -117,16 +117,22 @@
           <div class="card-head"><h3>2 · Expert verdict</h3><span class="muted small" id="analysisMeta"></span></div>
           <div class="empty-note" id="analysisEmpty">Your AI verdict will appear here: direction, entry / stop / targets, key levels and a confidence score.</div>
           <div id="analysisBody" class="hidden">
-            <div class="verdict-row">
+            <div class="verdict-top">
               <div class="verdict-badge" id="verdictBadge">BUY</div>
               <div class="confidence-box">
                 <div class="conf-label">Confidence</div>
                 <div class="conf-ring-wrap"><svg viewBox="0 0 120 120" class="conf-ring"><circle cx="60" cy="60" r="52" class="ring-bg"/><circle cx="60" cy="60" r="52" class="ring-fg" id="confArc"/></svg><div class="conf-num" id="confNum">0%</div></div>
               </div>
+              <div class="quality-badge" id="qualityBadge">—</div>
+              <div class="rr-chip" id="rrChip">R:R —</div>
             </div>
             <div class="score-bar-wrap"><div class="score-bar" id="scoreBar"></div><span class="small muted">bearish ⟵ signal score ⟶ bullish</span></div>
-            <div id="tradePlan"></div>
-            <div id="analysisText" class="analysis-text"></div>
+            <div class="levels-grid" id="levelsGrid"></div>
+            <div class="struct-row">
+              <div class="struct-box"><div class="box-label">Market Structure</div><div class="struct-value" id="structureLabel">—</div></div>
+              <div class="struct-box"><div class="box-label">Timeframe · Hold</div><div class="struct-value" id="tfHoldLabel">—</div></div>
+            </div>
+            <div class="ta-block"><div class="box-label">Technical Analysis</div><div id="analysisText" class="analysis-text"></div></div>
             <div class="risk-note">⚠️ This is algorithmic pattern analysis for education. Always confirm with your own strategy, manage risk (≤2% per trade), and never risk money you cannot afford to lose.</div>
           </div>
         </div>
@@ -271,12 +277,12 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="js/analyzer.js?v=9"></script>
-<script src="js/feeds.js?v=9"></script>
-<script src="js/tools.js?v=9"></script>
-<script src="js/journal.js?v=9"></script>
-<script src="js/calendar.js?v=9"></script>
-<script src="js/chat.js?v=9"></script>
-<script src="js/app.js?v=9"></script>
+<script src="js/analyzer.js?v=10"></script>
+<script src="js/feeds.js?v=10"></script>
+<script src="js/tools.js?v=10"></script>
+<script src="js/journal.js?v=10"></script>
+<script src="js/calendar.js?v=10"></script>
+<script src="js/chat.js?v=10"></script>
+<script src="js/app.js?v=10"></script>
 </body>
 </html>
