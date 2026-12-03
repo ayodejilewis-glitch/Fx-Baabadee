@@ -2,7 +2,7 @@
 (function (root) {
   "use strict";
 
-  const FEEDS = root.FXLensFeeds, TOOLS = root.FXLensTools, JOURNAL = root.FXLensJournal;
+  const FEEDS = root.FXLensFeeds, TOOLS = root.FXLensTools, JOURNAL = root.FXLensJournal, CAL = root.FXLensCalendar;
 
   const PAIR_ALIASES = {
     "eurusd": "EUR/USD", "gbpusd": "GBP/USD", "usdjpy": "USD/JPY", "usdchf": "USD/CHF",
@@ -146,6 +146,23 @@
     return `📡 Live rates are in the **Live Feeds** tab — majors with 30-day sparklines, refreshed automatically. Ask me for a specific one: "price of USDJPY".`;
   });
 
+  on(/calendar|economic event|what.s (coming|ahead|this week)|nfp|fomc|cpi date|news (event|risk)/i, () => {
+    if (!CAL || !CAL.getEvents().length) return `📅 Pulling the economic calendar — give me a second and ask again, or open the **Economic Calendar** tab.`;
+    const adv = CAL.dayAdvisory();
+    const upcoming = CAL.getEvents({ upcomingOnly: true }).slice(0, 4);
+    const lines = upcoming.map(e => {
+      const a = CAL.analyzeEvent(e);
+      return `${e.impact === "High" ? "🔴" : e.impact === "Medium" ? "🟡" : "⚪"} **${e.title}** (${e.currency}) — in ${CAL.fmtCountdown(e.date)} · vol: ${a.vol}`;
+    });
+    return `📅 **Economic calendar** (${CAL.getMode() === "live" ? "live feed" : "curated schedule"})
+
+⚠️ Advisory: **${adv.level}** — ${adv.text}
+
+${lines.join("\n")}
+
+Open the **Economic Calendar** tab for the full list with expert briefs on how to trade each event.`;
+  });
+
   on(/thank|thanks|thx|great|awesome|nice/i, () => ` anytime, trader. 🫡 Upload a chart anytime you want a full verdict — and remember: protect capital first, profits follow.`);
 
   /* ------- router ------- */
@@ -154,7 +171,7 @@
     return `I'm not sure I follow — but here's what I'm great at:\n\n• "analyze EURUSD" — quick BUY/SELL read + confidence\n• "convert 500 usd to eur"\n• "position size 10000 risk 1 entry 1.0850 stop 1.0800"\n• "market sessions"\n• "my stats"\n\nFor screenshot analysis, use **AI Chart Analysis** — drop your chart in and I'll read the candles directly.`;
   }
 
-  const SUGGESTIONS = ["Analyze EURUSD", "Analyze GBPJPY", "Convert 500 usd to eur", "Position size help", "Market sessions", "Explain confidence", "My stats"];
+  const SUGGESTIONS = ["Analyze EURUSD", "Analyze GBPJPY", "This week's events", "Convert 500 usd to eur", "Position size help", "Market sessions", "Explain confidence", "My stats"];
 
   const api = { reply, SUGGESTIONS, miniAnalysis, normPair };
   root.FXLensChat = api;

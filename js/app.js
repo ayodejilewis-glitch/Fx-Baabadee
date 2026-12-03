@@ -11,6 +11,7 @@
     feeds: ["Live Feeds", "Real-time reference rates for the majors and crosses"],
     chat: ["AI Assistant", "Chat with Imperium AI — analysis, conversions, calculations"],
     tools: ["Trading Tools", "Position sizing, P/L, risk:reward, converter and sessions"],
+    calendar: ["Economic Calendar", "Upcoming releases with expert analysis and a 24h risk advisory"],
     journal: ["Trading Journal", "Track every trade — your edge is in the data"]
   };
 
@@ -34,6 +35,7 @@
     if (view === "feeds") renderFeeds();
     if (view === "journal") renderJournal();
     if (view === "tools") renderSessions();
+    if (view === "calendar") renderCalendar();
   }
   document.querySelectorAll(".nav-link").forEach(l => l.addEventListener("click", () => goto(l.dataset.view)));
   document.addEventListener("click", e => { const b = e.target.closest("[data-goto]"); if (b) goto(b.dataset.goto); });
@@ -51,7 +53,8 @@
     { k: "view", label: "Trading Journal", go: "journal" },
     { k: "tool", label: "Position Size Calculator", go: "tools" }, { k: "tool", label: "Pip Value & P/L", go: "tools" },
     { k: "tool", label: "Risk : Reward", go: "tools" }, { k: "tool", label: "Currency Converter", go: "tools" },
-    { k: "tool", label: "Market Sessions", go: "tools" }
+    { k: "tool", label: "Market Sessions", go: "tools" },
+    { k: "view", label: "Economic Calendar", go: "calendar" }
   ];
   $("globalSearch").addEventListener("input", e => {
     const q = e.target.value.trim().toLowerCase();
@@ -400,13 +403,58 @@
     document.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => { J.removeTrade(Number(b.dataset.del)); renderJournal(); renderDashboard(); }));
   }
 
+  /* ---------------- economic calendar ---------------- */
+  const CAL = window.FXLensCalendar;
+
+  function fmtWhen(d) {
+    return d.toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }) +
+      `<span class="countdown"> · ${CAL.fmtCountdown(d)}</span>`;
+  }
+
+  function renderCalendar() {
+    const impact = $("calImpact").value, ccy = $("calCurrency").value;
+    const mode = CAL.getMode();
+    $("calSource").textContent = mode === "live" ? "🟢 live · ForexFactory weekly feed" : "🟠 curated schedule (live feed unreachable)";
+
+    const adv = CAL.dayAdvisory();
+    const advEl = $("calAdvisory");
+    const nextTxt = adv.next ? ` Next: <b>${adv.next.title}</b> (${adv.next.currency}) in <span class="countdown">${CAL.fmtCountdown(adv.next.date)}</span>.` : "";
+    advEl.className = "advisory-" + adv.level.replace(/ /g, "");
+    advEl.innerHTML = `<span class="advisory-badge">${adv.level}</span><br>${adv.text}${nextTxt}`;
+
+    const rows = CAL.getEvents({ impact, currency: ccy, upcomingOnly: true }).slice(0, 40);
+    $("calTable").querySelector("tbody").innerHTML = rows.length ? rows.map((e, i) => {
+      const a = CAL.analyzeEvent(e);
+      const approx = e.approx ? " ≈" : "";
+      return `<tr>
+        <td class="small">${fmtWhen(e.date)}${approx}</td>
+        <td><b>${e.currency}</b></td>
+        <td>${e.title}</td>
+        <td class="impact-${e.impact}">${e.impact}</td>
+        <td>${e.forecast || "—"}</td>
+        <td>${e.previous || "—"}</td>
+        <td><details class="insight"><summary>Expert brief<span class="vol-tag">Vol: ${a.vol}</span></summary>
+          <b>Why it moves:</b> ${a.why}<br><br><b>How pros trade it:</b> ${a.trade}<br><br><b>Most affected:</b> ${a.pairs}<br><b>Typical move:</b> ${a.expect}</details></td>
+      </tr>`;
+    }).join("") : `<tr><td colspan="7" class="muted" style="text-align:center;padding:18px">No upcoming events match the filters.</td></tr>`;
+  }
+
+  function initCalendar() {
+    $("calCurrency").innerHTML = `<option>All</option>` + CAL.CCYS.filter(c => c !== "All" && c !== "CNY").map(c => `<option>${c}</option>`).join("");
+    $("calImpact").addEventListener("change", renderCalendar);
+    $("calCurrency").addEventListener("change", renderCalendar);
+    $("btnCalRefresh").addEventListener("click", async () => { toast("Refreshing calendar…"); await CAL.refresh(); renderCalendar(); });
+  }
+
   /* ---------------- boot ---------------- */
   async function boot() {
     fillPairSelects();
     initChat();
+    initCalendar();
     renderSessions();
     renderDashboard();
     await F.refresh();
+    CAL.refresh().then(() => { if (currentView === "calendar") renderCalendar(); });
     F.startTicking(3000);
     F.onChange(() => {
       if (currentView === "feeds") renderFeeds();
