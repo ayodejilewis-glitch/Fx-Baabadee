@@ -182,6 +182,25 @@
     return { code: "range", label: "Sideways / range-bound structure", score: 0 };
   }
 
+  /* ---------------- timeframe profiles ----------------
+   * Each timeframe changes holding-period guidance, stop/target calibration
+   * and the confidence multiplier (lower timeframes are noisier → penalized). */
+  const TF_PROFILES = {
+    "":   { hold: "unknown timeframe", conf: 1.0,  stop: 0.08, tp1: 0.4, tp2: 0.8 },
+    "M1": { hold: "minutes — scalping, exit within the hour", conf: 0.82, stop: 0.05, tp1: 0.25, tp2: 0.5 },
+    "M5": { hold: "30 min – 3 hours — scalp / day trade", conf: 0.88, stop: 0.06, tp1: 0.3, tp2: 0.6 },
+    "M15":{ hold: "2 – 12 hours — intraday", conf: 0.93, stop: 0.06, tp1: 0.35, tp2: 0.7 },
+    "M30":{ hold: "4 – 24 hours — intraday swing", conf: 0.97, stop: 0.07, tp1: 0.4, tp2: 0.8 },
+    "H1": { hold: "8 – 48 hours — intraday swing", conf: 1.0,  stop: 0.08, tp1: 0.4, tp2: 0.8 },
+    "H4": { hold: "1 – 5 days — swing", conf: 1.04, stop: 0.09, tp1: 0.5, tp2: 1.0 },
+    "D1": { hold: "3 – 15 days — swing / position", conf: 1.08, stop: 0.10, tp1: 0.6, tp2: 1.2 },
+    "W1": { hold: "2 – 10 weeks — position", conf: 1.1,  stop: 0.12, tp1: 0.8, tp2: 1.6 }
+  };
+
+  function tfProfile(tf) {
+    return TF_PROFILES[tf] || TF_PROFILES[""];
+  }
+
   /* ---------------- scoring ---------------- */
 
   function computeIndicators(points) {
@@ -240,25 +259,27 @@
     return { action: "HOLD", tone: "neutral" };
   }
 
-  function computeConfidence(score, quality, volatility) {
+  function computeConfidence(score, quality, volatility, tf) {
     const strength = Math.min(1, Math.abs(score) / 60);
     const qFactor = 0.55 + 0.45 * Math.min(1, quality * 1.35);
     const vPenalty = 1 / (1 + volatility * 55);
-    const conf = (38 + strength * 55) * qFactor * vPenalty;
+    const tfFactor = tfProfile(tf).conf;
+    const conf = (38 + strength * 55) * qFactor * vPenalty * tfFactor;
     return Math.round(Math.max(35, Math.min(94, conf)));
   }
 
   /* ---------------- price mapping + trade plan ---------------- */
 
   function buildTradePlan(action, ind, meta) {
+    const prof = tfProfile(meta && meta.timeframe);
     const canMap = !!(meta && meta.rangeHigh != null && meta.rangeLow != null && meta.rangeHigh > meta.rangeLow);
     const map = v => canMap ? meta.rangeLow + v * (meta.rangeHigh - meta.rangeLow) : null;
     const fmt = p => p == null ? "—" : (meta && meta.priceDecimals != null ? p.toFixed(meta.priceDecimals) : p.toFixed(canMap ? 5 : 4));
     const entry = canMap ? map(ind.last) : null;
     let stopV, tp1V, tp2V;
-    if (action === "BUY") { stopV = ind.lo - ind.range * 0.08; tp1V = ind.last + ind.range * 0.4; tp2V = ind.last + ind.range * 0.8; }
-    else if (action === "SELL") { stopV = ind.hi + ind.range * 0.08; tp1V = ind.last - ind.range * 0.4; tp2V = ind.last - ind.range * 0.8; }
-    else { stopV = ind.lo - ind.range * 0.05; tp1V = ind.hi; tp2V = ind.lo; }
+    if (action === "BUY") { stopV = ind.lo - ind.range * prof.stop; tp1V = ind.last + ind.range * prof.tp1; tp2V = ind.last + ind.range * prof.tp2; }
+    else if (action === "SELL") { stopV = ind.hi + ind.range * prof.stop; tp1V = ind.last - ind.range * prof.tp1; tp2V = ind.last - ind.range * prof.tp2; }
+    else { stopV = ind.lo - ind.range * prof.stop * 0.6; tp1V = ind.hi; tp2V = ind.lo; }
     const stop = canMap ? map(clamp01(stopV)) : null;
     const tp1 = canMap ? map(clamp01(tp1V)) : null;
     const tp2 = canMap ? map(clamp01(tp2V)) : null;
@@ -296,6 +317,11 @@
       lines.push(`🎯 KEY LEVELS — Supply your chart's visible high & low prices (left panel) and I will map these levels to exact prices. In normalized terms: support at the recent swing low, resistance at the recent swing high.`);
     }
 
+    const prof = tfProfile(meta && meta.timeframe);
+    if (meta && meta.timeframe) {
+      lines.push(`⏱ TIMEFRAME (${meta.timeframe}) — ${prof.hold}. Confidence is calibrated for ${meta.timeframe} noise levels${tfProfile(meta.timeframe).conf < 1 ? " (lower timeframes are noisier — demand stronger confirmation before acting)" : " (higher timeframes carry more signal weight)"}. On ${meta.timeframe}, ${["M1","M5","M15","M30"].includes(meta.timeframe) ? "session timing dominates: avoid holding through the Asian-session liquidity gap and weekend gaps" : "the daily close is the confirmation that matters most"}.`);
+    }
+
     if (action === "BUY") lines.push(`✅ EXECUTION — Bias is long. Wait for a pullback toward the fast EMA / mid-range rather than chasing extended candles; enter on a bullish rejection candle, stop below the recent swing low, and take partials at TP1. Invalidated if structure prints a lower low.`);
     else if (action === "SELL") lines.push(`✅ EXECUTION — Bias is short. Sell rallies into resistance / the slow EMA; enter on a bearish rejection candle, stop above the recent swing high, and take partials at TP1. Invalidated if structure prints a higher high.`);
     else lines.push(`⏸ EXECUTION — Signals conflict; the professional play is patience. Wait for a decisive break of the range with a retest, or for RSI to reach an extreme before acting. No-trade is a valid trade.`);
@@ -319,7 +345,7 @@
     const ind = computeIndicators(ex.points);
     const { total, parts } = scoreSignal(ind);
     const { action, tone } = decideSignal(total);
-    const conf = computeConfidence(total, ex.quality, ind.volatility);
+    const conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe);
     const plan = buildTradePlan(action, ind, meta);
     const narrative = buildNarrative(action, ind, plan, meta, conf);
 
@@ -384,7 +410,8 @@
     extractSeriesFromImage, classifyPixel, fillGaps, downsample,
     sma, ema, rsi, linregSlope, stdev, marketStructure,
     computeIndicators, scoreSignal, decideSignal, computeConfidence,
-    buildTradePlan, buildNarrative, analyzeChart, analyzeAndAnnotate
+    buildTradePlan, buildNarrative, analyzeChart, analyzeAndAnnotate,
+    TF_PROFILES, tfProfile
   };
 
   root.FXLensAnalyzer = api;

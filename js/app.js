@@ -83,6 +83,18 @@
   /* ---------------- dashboard ---------------- */
   function fmtMoney(v) { return (v < 0 ? "-$" : "$") + Math.abs(v).toFixed(2); }
 
+  const TF_HINTS = {
+    "": "No timeframe selected — analysis uses a neutral intraday-swing profile.",
+    "M1": "M1 · Scalping — exits within the hour. Noisiest data: confidence is penalized; demand strong confirmation.",
+    "M5": "M5 · Scalp/day trade — holds 30 min–3 h. Tight stops, quick partials.",
+    "M15": "M15 · Intraday — holds 2–12 h. Balanced noise; watch session opens.",
+    "M30": "M30 · Intraday swing — holds 4–24 h. Session timing still matters.",
+    "H1": "H1 · Intraday swing — holds 8–48 h. The workhorse timeframe for swing entries.",
+    "H4": "H4 · Swing — holds 1–5 days. Cleaner structure, wider stops.",
+    "D1": "D1 · Swing/position — holds 3–15 days. Daily closes confirm; most reliable signals.",
+    "W1": "W1 · Position — holds 2–10 weeks. Highest signal-to-noise; widest stops and targets."
+  };
+
   function renderDashboard() {
     const s = J.stats();
     $("statSignals").textContent = J.signalLog().length;
@@ -120,6 +132,7 @@
   }
 
   function renderSnapshot() {
+    $("trendHeader").textContent = F.getRange() + "d trend";
     const rows = F.MAJORS.slice(0, 5).map(m => {
       const p = F.getPair(m);
       if (!p || p.rate == null) return "";
@@ -155,6 +168,10 @@
       sendChat();
     }));
 
+    const rd = F.getRange();
+    $("chgHeader").textContent = rd + "d change";
+    $("sparkHeader").textContent = rd + "d chart";
+
     const body = $("rateBoard").querySelector("tbody");
     body.innerHTML = F.MAJORS.map(m => {
       const p = F.getPair(m);
@@ -173,6 +190,12 @@
   $("btnRefreshFeed").addEventListener("click", async () => {
     toast("Refreshing live rates…");
     await F.refresh(true);
+    renderFeeds();
+  });
+
+  $("feedRange").addEventListener("change", async e => {
+    toast(`Loading ${e.target.value}-day history…`);
+    await F.setRange(Number(e.target.value));
     renderFeeds();
   });
 
@@ -204,6 +227,12 @@
     };
     reader.readAsDataURL(f);
   }
+
+  function updateTfHint() {
+    const tf = $("inTimeframe").value;
+    $("tfHint").textContent = TF_HINTS[tf] || TF_HINTS[""];
+  }
+  $("inTimeframe").addEventListener("change", updateTfHint);
 
   $("btnAnalyze").addEventListener("click", () => {
     if (!uploadedImg) { toast("Upload a chart image first 📤"); return; }
@@ -458,6 +487,7 @@
     fillPairSelects();
     initChat();
     initCalendar();
+    updateTfHint();
     renderSessions();
     renderDashboard();
     await F.refresh();

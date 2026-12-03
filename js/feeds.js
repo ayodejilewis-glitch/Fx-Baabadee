@@ -26,10 +26,11 @@
   const FALLBACK_USD = { EUR: 0.9210, GBP: 0.7860, JPY: 149.60, AUD: 1.5230, CAD: 1.3570, CHF: 0.8840, NZD: 1.5480 };
   const FALLBACK_DATE = "2024-06-14";
 
-  function fallbackHistory(baseRates) {
+  function fallbackHistory(baseRates, days) {
     const base = baseRates || Object.assign({ USD: 1 }, FALLBACK_USD);
+    const n = Math.max(5, Math.min(90, days || 30));
     const dates = [], series = {};
-    for (let i = 29; i >= 0; i--) dates.push(new Date(Date.now() - i * 864e5).toISOString().slice(0, 10));
+    for (let i = n - 1; i >= 0; i--) dates.push(new Date(Date.now() - i * 864e5).toISOString().slice(0, 10));
     CCY.forEach(c => {
       const arr = [];
       for (let i = 0; i < dates.length; i++) {
@@ -101,8 +102,11 @@
     return { rates: Object.assign({ USD: 1 }, FALLBACK_USD), date: FALLBACK_DATE, live: false, ts: Date.now() };
   }
 
-  async function fetchHistory() {
-    const start = new Date(Date.now() - 35 * 864e5).toISOString().slice(0, 10);
+  let rangeDays = 30;
+
+  async function fetchHistory(days) {
+    days = days || rangeDays;
+    const start = new Date(Date.now() - (days + 5) * 864e5).toISOString().slice(0, 10);
     const endpoints = [
       `https://api.frankfurter.dev/v1/${start}..?base=USD&symbols=${CCY_PARAM}`,
       `https://api.frankfurter.app/${start}..?from=USD&to=${CCY_PARAM}`
@@ -117,12 +121,12 @@
         CCY.forEach(c => {
           series[c] = c === "USD" ? dates.map(() => 1) : dates.map(d => j.rates[d][c]).filter(v => v != null);
         });
-        return { dates, series, live: true };
+        return { dates, series, live: true, days };
       } catch (e) { /* try next endpoint */ }
     }
     /* No history source: synthesize a gentle walk around the *current* live
        rates so sparklines stay meaningful. Marked live:false (estimated). */
-    return fallbackHistory(latest ? latest.rates : null);
+    return fallbackHistory(latest ? latest.rates : null, days);
   }
 
   async function refresh(force) {
@@ -132,6 +136,17 @@
     if (first || force) emit(); else emit();
     return latest;
   }
+
+  /* Change the sparkline/history window (7 / 30 / 90 days) and refetch. */
+  async function setRange(days) {
+    days = Math.max(5, Math.min(365, Math.round(days) || 30));
+    rangeDays = days;
+    history = await fetchHistory(days);
+    emit();
+    return history;
+  }
+
+  function getRange() { return rangeDays; }
 
   /* ---- intraday tick engine ----
    * Free key-less FX APIs publish reference rates at most once per day, so
@@ -188,8 +203,7 @@
         const n = Math.min(sFrom.length, sTo.length);
         spark = [];
         for (let i = 0; i < n; i++) spark.push(crossRate({ [major.from]: sFrom[i], [major.to]: sTo[i], USD: 1 }, major.from, major.to));
-        const n30 = Math.min(30, spark.length);
-        const now = spark[spark.length - 1], then = spark[spark.length - n30];
+        const then = spark[0], now = spark[spark.length - 1];
         if (now && then) chg = (now - then) / then * 100;
       }
     }
@@ -224,7 +238,7 @@
     return { quote, valueInQuote, usd, pip };
   }
 
-  const api = { CCY, MAJORS, refresh, onChange, getPair, convert, pipSize, pipValue, getLatest: () => latest, isLive: () => !!(latest && latest.live), startTicking, stopTicking, simActive, currentOffset, tickDirection };
+  const api = { CCY, MAJORS, refresh, setRange, getRange, onChange, getPair, convert, pipSize, pipValue, getLatest: () => latest, isLive: () => !!(latest && latest.live), startTicking, stopTicking, simActive, currentOffset, tickDirection };
   root.FXLensFeeds = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -70,7 +70,7 @@
         </div>
         <div class="card">
           <div class="card-head"><h3>Market Snapshot</h3><span class="muted" id="snapUpdated">—</span></div>
-          <div class="table-wrap"><table class="table" id="snapshotTable"><thead><tr><th>Pair</th><th>Rate</th><th>30d trend</th></tr></thead><tbody></tbody></table></div>
+          <div class="table-wrap"><table class="table" id="snapshotTable"><thead><tr><th>Pair</th><th>Rate</th><th id="trendHeader">30d trend</th></tr></thead><tbody></tbody></table></div>
         </div>
       </div>
       <div class="card">
@@ -110,7 +110,8 @@
             <label>Chart low<input id="inLow" type="number" step="any" placeholder="lowest price visible"></label>
           </div>
           <button class="btn btn-primary btn-block" id="btnAnalyze">🔍 Analyze chart</button>
-          <div class="muted small" style="margin-top:8px">Optional fields map pixel levels to real prices — the more you give, the sharper the levels.</div>
+          <div class="muted small" id="tfHint" style="margin-top:8px">Timeframe shapes the analysis: holding period, stop/target calibration and confidence.</div>
+          <div class="muted small">Optional fields map pixel levels to real prices — the more you give, the sharper the levels.</div>
         </div>
         <div class="card" id="analysisResult">
           <div class="card-head"><h3>2 · Expert verdict</h3><span class="muted small" id="analysisMeta"></span></div>
@@ -136,13 +137,18 @@
       <div class="card">
         <div class="card-head">
           <h3>Live Major Pairs</h3>
-          <div class="head-actions"><span class="muted small" id="feedUpdated">—</span><button class="btn btn-sm" id="btnRefreshFeed">↻ Refresh</button></div>
+          <div class="head-actions">
+            <span class="muted small">Range:</span>
+            <select id="feedRange" class="mini-select"><option value="7">7d</option><option value="30" selected>30d</option><option value="90">90d</option></select>
+            <span class="muted small" id="feedUpdated">—</span>
+            <button class="btn btn-sm" id="btnRefreshFeed">↻ Refresh</button>
+          </div>
         </div>
         <div class="pair-grid" id="pairGrid"></div>
       </div>
       <div class="card">
         <div class="card-head"><h3>Full Rate Board</h3><span class="muted small">cross rates computed from live base feeds</span></div>
-        <div class="table-wrap"><table class="table" id="rateBoard"><thead><tr><th>Pair</th><th>Rate</th><th>30d change</th><th>30d chart</th></tr></thead><tbody></tbody></table></div>
+        <div class="table-wrap"><table class="table" id="rateBoard"><thead><tr><th>Pair</th><th>Rate</th><th id="chgHeader">30d change</th><th id="sparkHeader">30d chart</th></tr></thead><tbody></tbody></table></div>
       </div>
     </section>
 
