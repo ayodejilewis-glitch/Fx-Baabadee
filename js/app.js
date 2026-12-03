@@ -85,14 +85,16 @@
 
   const TF_HINTS = {
     "": "No timeframe selected — analysis uses a neutral intraday-swing profile.",
-    "M1": "M1 · Scalping — exits within the hour. Noisiest data: confidence is penalized; demand strong confirmation.",
-    "M5": "M5 · Scalp/day trade — holds 30 min–3 h. Tight stops, quick partials.",
-    "M15": "M15 · Intraday — holds 2–12 h. Balanced noise; watch session opens.",
-    "M30": "M30 · Intraday swing — holds 4–24 h. Session timing still matters.",
-    "H1": "H1 · Intraday swing — holds 8–48 h. The workhorse timeframe for swing entries.",
-    "H4": "H4 · Swing — holds 1–5 days. Cleaner structure, wider stops.",
-    "D1": "D1 · Swing/position — holds 3–15 days. Daily closes confirm; most reliable signals.",
-    "W1": "W1 · Position — holds 2–10 weeks. Highest signal-to-noise; widest stops and targets."
+    "1m": "1m · Scalping — exits within the hour. Noisiest data: confidence is penalized; demand strong confirmation.",
+    "5m": "5m · Scalp/day trade — holds 30 min–3 h. Tight stops, quick partials.",
+    "10m": "10m · Intraday scalp — holds 1–6 h. Filters 1m/5m noise while staying nimble.",
+    "15m": "15m · Intraday — holds 2–12 h. Balanced noise; watch session opens.",
+    "30m": "30m · Intraday swing — holds 4–24 h. Session timing still matters.",
+    "1h": "1h · Intraday swing — holds 8–48 h. The workhorse timeframe for swing entries.",
+    "4hrs": "4hrs · Swing — holds 1–5 days. Cleaner structure, wider stops.",
+    "1D": "1D · Swing/position — holds 3–15 days. Daily closes confirm; most reliable signals.",
+    "1W": "1W · Position — holds 2–10 weeks. Highest signal-to-noise; widest stops and targets.",
+    "1M": "1M · Long-term position — holds 1–6 months. Macro-level structure; ignore intraday noise entirely."
   };
 
   function renderDashboard() {

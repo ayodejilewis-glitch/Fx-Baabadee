@@ -186,19 +186,25 @@
    * Each timeframe changes holding-period guidance, stop/target calibration
    * and the confidence multiplier (lower timeframes are noisier → penalized). */
   const TF_PROFILES = {
-    "":   { hold: "unknown timeframe", conf: 1.0,  stop: 0.08, tp1: 0.4, tp2: 0.8 },
-    "M1": { hold: "minutes — scalping, exit within the hour", conf: 0.82, stop: 0.05, tp1: 0.25, tp2: 0.5 },
-    "M5": { hold: "30 min – 3 hours — scalp / day trade", conf: 0.88, stop: 0.06, tp1: 0.3, tp2: 0.6 },
-    "M15":{ hold: "2 – 12 hours — intraday", conf: 0.93, stop: 0.06, tp1: 0.35, tp2: 0.7 },
-    "M30":{ hold: "4 – 24 hours — intraday swing", conf: 0.97, stop: 0.07, tp1: 0.4, tp2: 0.8 },
-    "H1": { hold: "8 – 48 hours — intraday swing", conf: 1.0,  stop: 0.08, tp1: 0.4, tp2: 0.8 },
-    "H4": { hold: "1 – 5 days — swing", conf: 1.04, stop: 0.09, tp1: 0.5, tp2: 1.0 },
-    "D1": { hold: "3 – 15 days — swing / position", conf: 1.08, stop: 0.10, tp1: 0.6, tp2: 1.2 },
-    "W1": { hold: "2 – 10 weeks — position", conf: 1.1,  stop: 0.12, tp1: 0.8, tp2: 1.6 }
+    "":    { hold: "unknown timeframe", conf: 1.0,  stop: 0.08, tp1: 0.4, tp2: 0.8 },
+    "1m":  { hold: "minutes — scalping, exit within the hour", conf: 0.82, stop: 0.05, tp1: 0.25, tp2: 0.5 },
+    "5m":  { hold: "30 min – 3 hours — scalp / day trade", conf: 0.88, stop: 0.06, tp1: 0.3, tp2: 0.6 },
+    "10m": { hold: "1 – 6 hours — intraday scalp", conf: 0.90, stop: 0.06, tp1: 0.32, tp2: 0.65 },
+    "15m": { hold: "2 – 12 hours — intraday", conf: 0.93, stop: 0.06, tp1: 0.35, tp2: 0.7 },
+    "30m": { hold: "4 – 24 hours — intraday swing", conf: 0.97, stop: 0.07, tp1: 0.4, tp2: 0.8 },
+    "1h":  { hold: "8 – 48 hours — intraday swing", conf: 1.0,  stop: 0.08, tp1: 0.4, tp2: 0.8 },
+    "4hrs":{ hold: "1 – 5 days — swing", conf: 1.04, stop: 0.09, tp1: 0.5, tp2: 1.0 },
+    "1D":  { hold: "3 – 15 days — swing / position", conf: 1.08, stop: 0.10, tp1: 0.6, tp2: 1.2 },
+    "1W":  { hold: "2 – 10 weeks — position", conf: 1.1,  stop: 0.12, tp1: 0.8, tp2: 1.6 },
+    "1M":  { hold: "1 – 6 months — long-term position", conf: 1.12, stop: 0.15, tp1: 1.0, tp2: 2.0 }
   };
 
+  const TF_ALIASES = { M1: "1m", M5: "5m", M10: "10m", M15: "15m", M30: "30m", H1: "1h", H4: "4hrs", D1: "1D", W1: "1W" };
+
   function tfProfile(tf) {
-    return TF_PROFILES[tf] || TF_PROFILES[""];
+    if (tf && TF_PROFILES[tf]) return TF_PROFILES[tf];
+    if (tf && TF_ALIASES[tf]) return TF_PROFILES[TF_ALIASES[tf]];
+    return TF_PROFILES[""];
   }
 
   /* ---------------- scoring ---------------- */
@@ -319,7 +325,7 @@
 
     const prof = tfProfile(meta && meta.timeframe);
     if (meta && meta.timeframe) {
-      lines.push(`⏱ TIMEFRAME (${meta.timeframe}) — ${prof.hold}. Confidence is calibrated for ${meta.timeframe} noise levels${tfProfile(meta.timeframe).conf < 1 ? " (lower timeframes are noisier — demand stronger confirmation before acting)" : " (higher timeframes carry more signal weight)"}. On ${meta.timeframe}, ${["M1","M5","M15","M30"].includes(meta.timeframe) ? "session timing dominates: avoid holding through the Asian-session liquidity gap and weekend gaps" : "the daily close is the confirmation that matters most"}.`);
+      lines.push(`⏱ TIMEFRAME (${meta.timeframe}) — ${prof.hold}. Confidence is calibrated for ${meta.timeframe} noise levels${tfProfile(meta.timeframe).conf < 1 ? " (lower timeframes are noisier — demand stronger confirmation before acting)" : " (higher timeframes carry more signal weight)"}. On ${meta.timeframe}, ${["1m","5m","10m","15m","30m"].includes(meta.timeframe) ? "session timing dominates: avoid holding through the Asian-session liquidity gap and weekend gaps" : "the daily close is the confirmation that matters most"}.`);
     }
 
     if (action === "BUY") lines.push(`✅ EXECUTION — Bias is long. Wait for a pullback toward the fast EMA / mid-range rather than chasing extended candles; enter on a bullish rejection candle, stop below the recent swing low, and take partials at TP1. Invalidated if structure prints a lower low.`);
