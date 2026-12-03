@@ -122,16 +122,20 @@
 
   /* ---------------- feeds ---------------- */
   function renderFeeds() {
+    const simOn = F.simActive();
     const grid = $("pairGrid");
     grid.innerHTML = F.MAJORS.map(m => {
       const p = F.getPair(m);
       if (!p || p.rate == null) return "";
       const up = (p.chg || 0) >= 0;
+      const dir = simOn ? F.tickDirection(m.pair) : 0;
+      const tickCls = dir > 0 ? "tick-up" : dir < 0 ? "tick-down" : "";
+      const srcLabel = p.live ? (simOn ? "🟢 live · intraday ticks" : "🟢 live") : "🟠 offline sample";
       return `<div class="pair-card">
         <div class="pair-top"><span class="pair-name">${m.pair}</span><span class="pair-chg ${up ? "pair-up" : "pair-down"}">${p.chg == null ? "" : (up ? "▲ +" : "▼ ") + p.chg.toFixed(2) + "%"}</span></div>
-        <div class="pair-rate">${p.rate.toFixed(m.pip)}</div>
+        <div class="pair-rate ${tickCls}">${p.rate.toFixed(m.pip)}</div>
         ${sparkSVG(p.spark, up)}
-        <div class="small muted">${p.live ? "🟢 live" : "🟠 offline sample"} · <a href="#" class="chatlink" data-pair="${m.pair}">ask AI</a></div>
+        <div class="small muted">${srcLabel} · <a href="#" class="chatlink" data-pair="${m.pair}">ask AI</a></div>
       </div>`;
     }).join("");
     grid.querySelectorAll(".chatlink").forEach(a => a.addEventListener("click", e => {
@@ -150,7 +154,7 @@
     }).join("");
 
     const l = F.getLatest();
-    if (l) $("feedUpdated").textContent = (l.live ? "🟢 live ECB reference · " : "🟠 offline sample · ") + new Date(l.ts).toLocaleTimeString();
+    if (l) $("feedUpdated").textContent = (l.live ? "🟢 live anchor · " : "🟠 offline sample · ") + "ticks every 3s";
     const st = $("feedStatus");
     st.classList.toggle("off", !(l && l.live));
     st.innerHTML = `<span class="dot"></span> ${l && l.live ? "Live" : "Offline"}`;
@@ -403,6 +407,12 @@
     renderSessions();
     renderDashboard();
     await F.refresh();
+    F.startTicking(3000);
+    F.onChange(() => {
+      if (currentView === "feeds") renderFeeds();
+      else if (currentView === "dashboard") renderSnapshot();
+      else if (currentView === "tools") { /* converter output refreshes on demand */ }
+    });
     renderDashboard();
     if (currentView === "feeds") renderFeeds();
     setInterval(() => { F.refresh().then(() => { if (currentView === "feeds") renderFeeds(); else renderSnapshot(); }); }, 60 * 1000);

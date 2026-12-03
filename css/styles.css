@@ -131,6 +131,10 @@ body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;back
 .pair-rate{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums}
 .pair-up{color:var(--green)} .pair-down{color:var(--red)}
 .pair-chg{font-size:12px;font-weight:700;margin-top:2px}
+@keyframes flashUp{0%{color:#bbf7d0;transform:translateY(-1px)}100%{color:var(--text);transform:none}}
+@keyframes flashDown{0%{color:#fecaca;transform:translateY(1px)}100%{color:var(--text);transform:none}}
+.pair-rate.tick-up{animation:flashUp 1.4s ease-out}
+.pair-rate.tick-down{animation:flashDown 1.4s ease-out}
 .pair-spark{margin-top:6px;display:block;width:100%}
 .table-wrap{overflow-x:auto}
 .table{width:100%;border-collapse:collapse;font-size:13px}

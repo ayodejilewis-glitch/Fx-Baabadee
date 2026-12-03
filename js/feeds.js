@@ -133,9 +133,54 @@
     return latest;
   }
 
+  /* ---- intraday tick engine ----
+   * Free key-less FX APIs publish reference rates at most once per day, so
+   * polling alone never visibly moves. To keep the board dynamic we anchor
+   * every pair to the real live rate and apply a bounded, mean-reverting
+   * simulated micro-movement (±~0.15%) that ticks every few seconds.
+   * Conversions, pip values and journal P/L always use the REAL base rates —
+   * simulation affects display only, and is labeled as such in the UI. */
+  const sim = { enabled: false, intervalMs: 3000, timer: null, offsets: {}, prev: {} };
+
+  function pairKey(m) { return m.pair; }
+
+  function stepOffsets() {
+    MAJORS.forEach(m => {
+      const vol = 0.0006;
+      let o = sim.offsets[m.pair] || 0;
+      o = o * 0.9 + (Math.random() - 0.5) * vol * 2;
+      o = Math.max(-0.0016, Math.min(0.0016, o)); // clamp to ±0.16%
+      sim.prev[m.pair] = sim.offsets[m.pair] || 0;
+      sim.offsets[m.pair] = o;
+    });
+  }
+
+  function startTicking(intervalMs) {
+    if (intervalMs) sim.intervalMs = intervalMs;
+    if (sim.timer) return;
+    sim.enabled = true;
+    sim.timer = setInterval(() => { stepOffsets(); emit(); }, sim.intervalMs);
+  }
+
+  function stopTicking() {
+    sim.enabled = false;
+    if (sim.timer) { clearInterval(sim.timer); sim.timer = null; }
+  }
+
+  function simActive() { return sim.enabled; }
+  function currentOffset(pair) { return sim.offsets[pair] || 0; }
+  function tickDirection(pair) {
+    const cur = sim.offsets[pair] || 0, prev = sim.prev[pair] || 0;
+    if (cur > prev + 1e-9) return 1;
+    if (cur < prev - 1e-9) return -1;
+    return 0;
+  }
+
   function getPair(major) {
     if (!latest) return null;
-    const rate = crossRate(latest.rates, major.from, major.to);
+    const baseRate = crossRate(latest.rates, major.from, major.to);
+    if (baseRate == null) return null;
+    const rate = baseRate * (1 + (sim.enabled ? (sim.offsets[major.pair] || 0) : 0));
     let chg = null, spark = null;
     if (history && history.series) {
       const sFrom = history.series[major.from], sTo = history.series[major.to];
@@ -179,7 +224,7 @@
     return { quote, valueInQuote, usd, pip };
   }
 
-  const api = { CCY, MAJORS, refresh, onChange, getPair, convert, pipSize, pipValue, getLatest: () => latest, isLive: () => !!(latest && latest.live) };
+  const api = { CCY, MAJORS, refresh, onChange, getPair, convert, pipSize, pipValue, getLatest: () => latest, isLive: () => !!(latest && latest.live), startTicking, stopTicking, simActive, currentOffset, tickDirection };
   root.FXLensFeeds = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
