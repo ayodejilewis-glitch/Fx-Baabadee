@@ -15,6 +15,13 @@
     journal: ["Trading Journal", "Track every trade — your edge is in the data"]
   };
 
+  /* Escape untrusted text (user input, third-party feeds) before it touches innerHTML. */
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
   function toast(msg, ms) {
     const t = $("toast"); t.textContent = msg; t.classList.add("show");
     clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), ms || 3200);
@@ -96,7 +103,7 @@
     if (log.length) {
       rs.className = "";
       rs.innerHTML = `<div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Pair</th><th>Signal</th><th>Confidence</th><th>Score</th></tr></thead><tbody>` +
-        log.map(r => `<tr><td class="muted">${new Date(r.ts).toLocaleString()}</td><td><b>${r.pair || "—"}</b></td><td class="${r.action === "BUY" ? "chg-pos" : r.action === "SELL" ? "chg-neg" : ""}">${r.action}</td><td>${r.conf}%</td><td>${r.score > 0 ? "+" : ""}${r.score}</td></tr>`).join("") + `</tbody></table></div>`;
+        log.map(r => `<tr><td class="muted">${new Date(r.ts).toLocaleString()}</td><td><b>${esc(r.pair) || "—"}</b></td><td class="${r.action === "BUY" ? "chg-pos" : r.action === "SELL" ? "chg-neg" : ""}">${esc(r.action)}</td><td>${esc(r.conf)}%</td><td>${r.score > 0 ? "+" : ""}${esc(r.score)}</td></tr>`).join("") + `</tbody></table></div>`;
     } else {
       rs.className = "empty-note";
       rs.innerHTML = `No signals yet — upload a chart in <b>AI Chart Analysis</b> to get your first BUY/SELL call with confidence.`;
@@ -246,7 +253,7 @@
 
     const p = r.plan;
     $("tradePlan").innerHTML = `<table class="plan-table">
-      <tr><td>Action</td><td class="val ${r.action === "BUY" ? "tp" : r.action === "SELL" ? "sl" : ""}">${r.action}${meta.pair ? " — " + meta.pair.toUpperCase() : ""}</td></tr>
+      <tr><td>Action</td><td class="val ${r.action === "BUY" ? "tp" : r.action === "SELL" ? "sl" : ""}">${r.action}${meta.pair ? " — " + esc(meta.pair.toUpperCase()) : ""}</td></tr>
       <tr><td>Suggested entry zone</td><td class="val">${p.fmt(p.entry)}${p.canMap ? "" : " (chart-relative)"}</td></tr>
       <tr><td>Stop loss</td><td class="val sl">${p.fmt(p.stop)}</td></tr>
       <tr><td>Take profit 1 (partials)</td><td class="val tp">${p.fmt(p.tp1)}</td></tr>
@@ -263,7 +270,7 @@
     const win = $("chatWindow");
     const div = document.createElement("div");
     div.className = "msg " + who;
-    div.innerHTML = text.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
+    div.innerHTML = esc(text).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
     win.appendChild(div);
     win.scrollTop = win.scrollHeight;
     return div;
@@ -398,7 +405,7 @@
       <div class="mini"><div class="k">Trades (open)</div><div class="v">${s.total} (${s.open})</div></div>`;
     $("journalTable").querySelector("tbody").innerHTML = trades.length ? trades.map(t => {
       const res = t.pnl == null ? `<span class="res-open">OPEN</span>` : t.pnl >= 0 ? `<span class="res-win">WIN</span>` : `<span class="res-loss">LOSS</span>`;
-      return `<tr><td class="muted small">${new Date(t.date).toLocaleDateString()}</td><td><b>${t.pair}</b></td><td>${t.dir}</td><td>${t.entry}</td><td>${t.exit != null ? t.exit : "—"}</td><td>${t.lots}</td><td class="${t.pnl == null ? "" : t.pnl >= 0 ? "res-win" : "res-loss"}">${t.pnl == null ? "—" : fmtMoney(t.pnl)}</td><td>${res}</td><td><button class="del-btn" data-del="${t.id}" title="delete">✕</button></td></tr>`;
+      return `<tr><td class="muted small">${new Date(t.date).toLocaleDateString()}</td><td><b>${esc(t.pair)}</b></td><td>${esc(t.dir)}</td><td>${esc(t.entry)}</td><td>${t.exit != null ? esc(t.exit) : "—"}</td><td>${esc(t.lots)}</td><td class="${t.pnl == null ? "" : t.pnl >= 0 ? "res-win" : "res-loss"}">${t.pnl == null ? "—" : fmtMoney(t.pnl)}</td><td>${res}</td><td><button class="del-btn" data-del="${esc(t.id)}" title="delete">✕</button></td></tr>`;
     }).join("") : `<tr><td colspan="9" class="muted" style="text-align:center;padding:20px">No trades yet — log your first trade above. Journaling is what separates gamblers from traders.</td></tr>`;
     document.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => { J.removeTrade(Number(b.dataset.del)); renderJournal(); renderDashboard(); }));
   }
@@ -418,7 +425,7 @@
 
     const adv = CAL.dayAdvisory();
     const advEl = $("calAdvisory");
-    const nextTxt = adv.next ? ` Next: <b>${adv.next.title}</b> (${adv.next.currency}) in <span class="countdown">${CAL.fmtCountdown(adv.next.date)}</span>.` : "";
+    const nextTxt = adv.next ? ` Next: <b>${esc(adv.next.title)}</b> (${esc(adv.next.currency)}) in <span class="countdown">${CAL.fmtCountdown(adv.next.date)}</span>.` : "";
     advEl.className = "advisory-" + adv.level.replace(/ /g, "");
     advEl.innerHTML = `<span class="advisory-badge">${adv.level}</span><br>${adv.text}${nextTxt}`;
 
@@ -428,11 +435,11 @@
       const approx = e.approx ? " ≈" : "";
       return `<tr>
         <td class="small">${fmtWhen(e.date)}${approx}</td>
-        <td><b>${e.currency}</b></td>
-        <td>${e.title}</td>
-        <td class="impact-${e.impact}">${e.impact}</td>
-        <td>${e.forecast || "—"}</td>
-        <td>${e.previous || "—"}</td>
+        <td><b>${esc(e.currency)}</b></td>
+        <td>${esc(e.title)}</td>
+        <td class="impact-${esc(e.impact)}">${esc(e.impact)}</td>
+        <td>${e.forecast ? esc(e.forecast) : "—"}</td>
+        <td>${e.previous ? esc(e.previous) : "—"}</td>
         <td><details class="insight"><summary>Expert brief<span class="vol-tag">Vol: ${a.vol}</span></summary>
           <b>Why it moves:</b> ${a.why}<br><br><b>How pros trade it:</b> ${a.trade}<br><br><b>Most affected:</b> ${a.pairs}<br><b>Typical move:</b> ${a.expect}</details></td>
       </tr>`;

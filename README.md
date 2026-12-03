@@ -30,6 +30,14 @@ A self-contained forex analysis web app — upload a chart screenshot and get an
 4. A weighted score (−100…+100) maps to **BUY / SELL / HOLD**; confidence blends signal agreement, extraction quality and a volatility penalty.
 5. If you supply the chart's visible high/low (and current price), levels are mapped to real prices; otherwise they're chart-relative.
 
+## Security
+
+- **Content-Security-Policy** locked to `'self'` scripts (no inline JS), `data:` images, and exactly four whitelisted API endpoints for network calls (`api.frankfurter.dev`, `api.frankfurter.app`, `open.er-api.com`, `nfs.faireconomy.media`) — anything else is blocked by the browser.
+- **All untrusted content is HTML-escaped** before rendering: user input (chat messages, journal entries, pair names) *and* third-party data (calendar feed titles/forecasts, rate APIs) — a malicious or compromised feed cannot inject script into the page.
+- **No backend, no accounts, no secrets**: everything runs client-side; journal/settings live only in your browser's `localStorage`. There is nothing server-side to breach.
+- **No third-party code at all** — zero external scripts, fonts or CDNs; the entire bundle is self-contained and auditable.
+- Referrer policy: `no-referrer`.
+
 ## Run it
 
 No build step, no dependencies:
