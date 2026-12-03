@@ -1,5 +1,9 @@
 # FX Lens Pro 📈
 
+[![GitHub Pages deploy](https://github.com/ayodejilewis-glitch/Fx-Baabadee/actions/workflows/pages/pages-build-deployment/badge.svg)](https://github.com/ayodejilewis-glitch/Fx-Baabadee/actions/workflows/pages/pages-build-deployment)
+[![Live site](https://img.shields.io/website?url=https%3A%2F%2Fayodejilewis-glitch.github.io%2FFx-Baabadee%2F&label=live%20site&logo=github)](https://ayodejilewis-glitch.github.io/Fx-Baabadee/)
+[![Tests](https://img.shields.io/badge/tests-32%2F32%20passing-brightgreen)](test/)
+
 A self-contained forex analysis web app — upload a chart screenshot and get an expert-style **BUY / SELL / HOLD** verdict with a **confidence level**, live rates, trading tools and an interactive AI assistant.
 
 > ⚠️ Educational tool only. Not financial advice.
