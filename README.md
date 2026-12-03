@@ -1,4 +1,4 @@
-# FX Lens Pro 📈
+# Imperium-FX 📈
 
 [![GitHub Pages deploy](https://github.com/ayodejilewis-glitch/Fx-Baabadee/actions/workflows/pages/pages-build-deployment/badge.svg)](https://github.com/ayodejilewis-glitch/Fx-Baabadee/actions/workflows/pages/pages-build-deployment)
 [![Live site](https://img.shields.io/website?url=https%3A%2F%2Fayodejilewis-glitch.github.io%2FFx-Baabadee%2F&label=live%20site&logo=github)](https://ayodejilewis-glitch.github.io/Fx-Baabadee/)

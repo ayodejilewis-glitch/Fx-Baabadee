@@ -1,4 +1,4 @@
-/* FX Lens Pro — Trading Tools: position sizing, P/L, R:R, converter, sessions */
+/* Imperium-FX — Trading Tools: position sizing, P/L, R:R, converter, sessions */
 (function (root) {
   "use strict";
 

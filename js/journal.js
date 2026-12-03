@@ -1,4 +1,4 @@
-/* FX Lens Pro — Trading Journal (localStorage-backed) + dashboard stats */
+/* Imperium-FX — Trading Journal (localStorage-backed) + dashboard stats */
 (function (root) {
   "use strict";
 
@@ -44,16 +44,14 @@
     };
   }
 
-  /* ---- signal usage (free plan: 3 per day) ---- */
-  const DAILY_LIMIT = 3;
+  /* ---- signal usage (unlimited reviews; count kept for stats) ---- */
   function loadSignals() {
     try { return JSON.parse(localStorage.getItem(SIG_KEY)) || { count: 0, day: "" }; } catch (e) { return { count: 0, day: "" }; }
   }
   function signalUsage() {
     const today = new Date().toISOString().slice(0, 10);
     const s = loadSignals();
-    if (s.day !== today) return { count: 0, limit: DAILY_LIMIT, remaining: DAILY_LIMIT };
-    return { count: s.count, limit: DAILY_LIMIT, remaining: Math.max(0, DAILY_LIMIT - s.count) };
+    return { count: s.day === today ? s.count : 0, unlimited: true };
   }
   function consumeSignal() {
     const today = new Date().toISOString().slice(0, 10);

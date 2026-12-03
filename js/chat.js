@@ -1,4 +1,4 @@
-/* FX Lens Pro — Interactive AI Assistant (rule-based NLU over live data + tools) */
+/* Imperium-FX — Interactive AI Assistant (rule-based NLU over live data + tools) */
 (function (root) {
   "use strict";
 
@@ -49,7 +49,7 @@
   function on(re, fn) { handlers.push({ re, fn }); }
 
   on(/^(hi|hey|hello|yo|sup|good (morning|afternoon|evening))\b/i, () =>
-    `👋 Hey trader! I'm **Lens AI**. I can:\n• Give a BUY/SELL read on any major pair — try "analyze GBPJPY"\n• Convert currencies — "convert 500 usd to eur"\n• Calculate position size, pip value or risk:reward\n• Tell you which sessions are open — "market sessions"\n• Summarize your journal — "my stats"\n\nWhat are we trading today?`);
+    `👋 Hey trader! I'm **Imperium AI**. I can:\n• Give a BUY/SELL read on any major pair — try "analyze GBPJPY"\n• Convert currencies — "convert 500 usd to eur"\n• Calculate position size, pip value or risk:reward\n• Tell you which sessions are open — "market sessions"\n• Summarize your journal — "my stats"\n\nWhat are we trading today?`);
 
   on(/help|what can you do|commands/i, () =>
     `Here's my playbook:\n\n1️⃣ **analyze EURUSD** — quick technical read with direction + confidence\n2️⃣ **convert 250 gbp to jpy** — live currency conversion\n3️⃣ **position size** — walks you through lot sizing\n4️⃣ **pip value EURUSD** — what a pip is worth\n5️⃣ **risk reward** — evaluate a setup's R:R\n6️⃣ **market sessions** — what's open right now\n7️⃣ **my stats / journal** — your trading performance\n8️⃣ **explain confidence** — how my confidence score works\n\n💡 For deep analysis of a *chart screenshot*, open **AI Chart Analysis** and upload it.`);

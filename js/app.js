@@ -1,4 +1,4 @@
-/* FX Lens Pro — App shell: navigation, views, rendering, events */
+/* Imperium-FX — App shell: navigation, views, rendering, events */
 (function () {
   "use strict";
 
@@ -9,7 +9,7 @@
     dashboard: ["Dashboard", "Your trading command center"],
     analyze: ["AI Chart Analysis", "Upload a chart → get an expert BUY / SELL / HOLD verdict with confidence"],
     feeds: ["Live Feeds", "Real-time reference rates for the majors and crosses"],
-    chat: ["AI Assistant", "Chat with Lens AI — analysis, conversions, calculations"],
+    chat: ["AI Assistant", "Chat with Imperium AI — analysis, conversions, calculations"],
     tools: ["Trading Tools", "Position sizing, P/L, risk:reward, converter and sessions"],
     journal: ["Trading Journal", "Track every trade — your edge is in the data"]
   };
@@ -85,8 +85,8 @@
     $("statActive").textContent = s.open;
 
     const usage = J.signalUsage();
-    $("planUsage").textContent = `Signals today: ${usage.count} / ${usage.limit}`;
-    $("planBar").style.width = Math.min(100, usage.count / usage.limit * 100) + "%";
+    $("planUsage").textContent = `Signals reviewed: ${usage.count} · ∞ unlimited`;
+    $("planBar").style.width = "100%";
 
     const log = J.signalLog().slice(0, 6);
     const rs = $("recentSignals");
@@ -193,9 +193,6 @@
 
   $("btnAnalyze").addEventListener("click", () => {
     if (!uploadedImg) { toast("Upload a chart image first 📤"); return; }
-    const usage = J.signalUsage();
-    if (usage.remaining <= 0) { toast("Daily signal limit reached (Free plan: 3/day). Journal some trades and come back tomorrow!"); return; }
-
     const meta = {
       pair: $("inPair").value.trim(),
       timeframe: $("inTimeframe").value,
@@ -292,7 +289,7 @@
   $("btnClearChat").addEventListener("click", () => { $("chatWindow").innerHTML = ""; initChat(); });
 
   function initChat() {
-    pushMsg(`👋 Welcome to **FX Lens Pro**! I'm Lens AI, your forex co-pilot.\n\nI can analyze pairs, convert currencies, size positions, evaluate risk:reward and review your journal. Try a chip below or type anything.`, "bot");
+    pushMsg(`👋 Welcome to **Imperium-FX**! I'm Imperium AI, your forex co-pilot.\n\nI can analyze pairs, convert currencies, size positions, evaluate risk:reward and review your journal. Try a chip below or type anything.`, "bot");
     const chips = $("chatChips");
     chips.innerHTML = "";
     C.SUGGESTIONS.forEach(s => {

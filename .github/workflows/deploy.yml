@@ -1,4 +1,4 @@
-name: Deploy FX Lens Pro to Pages
+name: Deploy Imperium-FX to Pages
 
 on:
   push:

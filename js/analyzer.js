@@ -1,4 +1,4 @@
-/* FX Lens Pro — Chart Vision Analyzer
+/* Imperium-FX — Chart Vision Analyzer
  * Extracts a price series from a chart screenshot (line or candlestick),
  * computes technical indicators, and produces a BUY / SELL / HOLD verdict
  * with a calibrated confidence level and a written expert breakdown.

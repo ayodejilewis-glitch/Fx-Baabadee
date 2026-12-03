@@ -1,13 +1,14 @@
-/* FX Lens Pro — Live Forex Feeds
- * Pulls live reference rates from the free, key-less Frankfurter API (ECB data)
- * and computes the major cross pairs. Falls back to a built-in snapshot with a
- * gentle simulated walk when the network is unavailable, clearly labeled.
+/* Imperium-FX — Live Forex Feeds
+ * Pulls live reference rates with multiple free, key-less endpoints tried in
+ * order (Frankfurter/ECB on both domains, then ExchangeRate-API), and computes
+ * the major cross pairs. Falls back to a built-in snapshot with a gentle
+ * simulated walk when no network is available, clearly labeled.
  */
 (function (root) {
   "use strict";
 
-  const API = "https://api.frankfurter.app";
   const CCY = ["EUR", "USD", "GBP", "JPY", "AUD", "CAD", "CHF", "NZD"];
+  const CCY_PARAM = CCY.filter(c => c !== "USD").join(",");
   const MAJORS = [
     { pair: "EUR/USD", from: "EUR", to: "USD", pip: 4 },
     { pair: "GBP/USD", from: "GBP", to: "USD", pip: 4 },
@@ -25,8 +26,8 @@
   const FALLBACK_USD = { EUR: 0.9210, GBP: 0.7860, JPY: 149.60, AUD: 1.5230, CAD: 1.3570, CHF: 0.8840, NZD: 1.5480 };
   const FALLBACK_DATE = "2024-06-14";
 
-  function fallbackHistory() {
-    const base = Object.assign({ USD: 1 }, FALLBACK_USD);
+  function fallbackHistory(baseRates) {
+    const base = baseRates || Object.assign({ USD: 1 }, FALLBACK_USD);
     const dates = [], series = {};
     for (let i = 29; i >= 0; i--) dates.push(new Date(Date.now() - i * 864e5).toISOString().slice(0, 10));
     CCY.forEach(c => {
@@ -56,31 +57,72 @@
     return rTo / rFrom; // rate[r] = units of r per 1 USD → units of to per 1 from
   }
 
-  async function fetchLatest() {
+  async function fetchJSON(url, timeoutMs) {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 8000) : null;
     try {
-      const res = await fetch(`${API}/latest?from=USD&to=${CCY.join(",")}`, { cache: "no-store" });
+      const res = await fetch(url, { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
       if (!res.ok) throw new Error("HTTP " + res.status);
-      const j = await res.json();
-      if (!j.rates) throw new Error("bad payload");
-      return { rates: Object.assign({ USD: 1 }, j.rates), date: j.date, live: true, ts: Date.now() };
-    } catch (e) {
-      return { rates: Object.assign({ USD: 1 }, FALLBACK_USD), date: FALLBACK_DATE, live: false, ts: Date.now() };
+      return await res.json();
+    } finally {
+      if (timer) clearTimeout(timer);
     }
+  }
+
+  /* Latest rates: units of currency per 1 USD. Tries endpoints in order. */
+  async function fetchLatest() {
+    const endpoints = [
+      {
+        url: `https://api.frankfurter.dev/v1/latest?base=USD&symbols=${CCY_PARAM}`,
+        parse: j => (j && j.rates) || null, date: j => j.date
+      },
+      {
+        url: `https://api.frankfurter.app/latest?from=USD&to=${CCY_PARAM}`,
+        parse: j => (j && j.rates) || null, date: j => j.date
+      },
+      {
+        url: "https://open.er-api.com/v6/latest/USD",
+        parse: j => {
+          if (!j || !j.rates || j.result !== "success") return null;
+          const picked = {};
+          CCY.forEach(c => { if (c !== "USD" && typeof j.rates[c] === "number") picked[c] = j.rates[c]; });
+          return Object.keys(picked).length >= 6 ? picked : null;
+        },
+        date: j => (j.time_last_update_utc || "").slice(5, 16)
+      }
+    ];
+    for (const ep of endpoints) {
+      try {
+        const j = await fetchJSON(ep.url);
+        const rates = ep.parse(j);
+        if (rates) return { rates: Object.assign({ USD: 1 }, rates), date: ep.date(j), live: true, ts: Date.now() };
+      } catch (e) { /* try next endpoint */ }
+    }
+    return { rates: Object.assign({ USD: 1 }, FALLBACK_USD), date: FALLBACK_DATE, live: false, ts: Date.now() };
   }
 
   async function fetchHistory() {
     const start = new Date(Date.now() - 35 * 864e5).toISOString().slice(0, 10);
-    try {
-      const res = await fetch(`${API}/${start}..?from=USD&to=${CCY.filter(c => c !== "USD").join(",")}`, { cache: "no-store" });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const j = await res.json();
-      const dates = Object.keys(j.rates).sort();
-      const series = {};
-      CCY.forEach(c => { series[c] = c === "USD" ? dates.map(() => 1) : dates.map(d => j.rates[d][c]).filter(v => v != null); });
-      return { dates, series, live: true };
-    } catch (e) {
-      return fallbackHistory();
+    const endpoints = [
+      `https://api.frankfurter.dev/v1/${start}..?base=USD&symbols=${CCY_PARAM}`,
+      `https://api.frankfurter.app/${start}..?from=USD&to=${CCY_PARAM}`
+    ];
+    for (const url of endpoints) {
+      try {
+        const j = await fetchJSON(url);
+        if (!j || !j.rates) continue;
+        const dates = Object.keys(j.rates).sort();
+        if (dates.length < 5) continue;
+        const series = {};
+        CCY.forEach(c => {
+          series[c] = c === "USD" ? dates.map(() => 1) : dates.map(d => j.rates[d][c]).filter(v => v != null);
+        });
+        return { dates, series, live: true };
+      } catch (e) { /* try next endpoint */ }
     }
+    /* No history source: synthesize a gentle walk around the *current* live
+       rates so sparklines stay meaningful. Marked live:false (estimated). */
+    return fallbackHistory(latest ? latest.rates : null);
   }
 
   async function refresh(force) {
