@@ -256,10 +256,12 @@
       rangeLow: parseFloat($("inLow").value) || null
     };
     if (meta.currentPrice == null && meta.pair) {
-      const q = F.getPair(meta.pair.toUpperCase().replace("/", ""));
+      const key = meta.pair.toUpperCase().replace("/", "");
+      const major = (F.MAJORS || []).find(m => m.pair === key || m.pair.replace("/", "") === key);
+      const q = major ? F.getPair(major) : null;
       if (q && q.rate) {
         meta.currentPrice = q.rate;
-        meta.priceDecimals = F.pipSize(meta.pair.toUpperCase().replace("/", ""));
+        meta.priceDecimals = F.pipSize(key);
         meta.liveAnchored = true;
       }
     }
