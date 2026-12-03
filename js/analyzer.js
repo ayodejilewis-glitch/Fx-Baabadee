@@ -281,15 +281,25 @@
     const prof = tfProfile(meta && meta.timeframe);
     const canMap = !!(meta && meta.rangeHigh != null && meta.rangeLow != null && meta.rangeHigh > meta.rangeLow);
     const map = v => canMap ? meta.rangeLow + v * (meta.rangeHigh - meta.rangeLow) : null;
-    const fmt = p => p == null ? "—" : (meta && meta.priceDecimals != null ? p.toFixed(meta.priceDecimals) : p.toFixed(canMap ? 5 : 4));
-    const entry = canMap ? map(ind.last) : null;
-    let stopV, tp1V, tp2V;
-    if (action === "BUY") { stopV = ind.lo - ind.range * prof.stop; tp1V = ind.last + ind.range * prof.tp1; tp2V = ind.last + ind.range * prof.tp2; }
-    else if (action === "SELL") { stopV = ind.hi + ind.range * prof.stop; tp1V = ind.last - ind.range * prof.tp1; tp2V = ind.last - ind.range * prof.tp2; }
-    else { stopV = ind.lo - ind.range * prof.stop * 0.6; tp1V = ind.hi; tp2V = ind.lo; }
-    const stop = canMap ? map(clamp01(stopV)) : null;
-    const tp1 = canMap ? map(clamp01(tp1V)) : null;
-    const tp2 = canMap ? map(clamp01(tp2V)) : null;
+    const anchor = !canMap && meta && meta.currentPrice != null && meta.currentPrice > 0 ? Number(meta.currentPrice) : null;
+    const dec = anchor != null ? (anchor >= 20 ? 2 : 4) : 4;
+    const fmt = p => p == null ? "—" : (meta && meta.priceDecimals != null ? p.toFixed(meta.priceDecimals) : p.toFixed(canMap ? 5 : dec));
+    let entry = canMap ? map(ind.last) : null, stop = null, tp1 = null, tp2 = null, anchored = false;
+    if (canMap) {
+      let stopV, tp1V, tp2V;
+      if (action === "BUY") { stopV = ind.lo - ind.range * prof.stop; tp1V = ind.last + ind.range * prof.tp1; tp2V = ind.last + ind.range * prof.tp2; }
+      else if (action === "SELL") { stopV = ind.hi + ind.range * prof.stop; tp1V = ind.last - ind.range * prof.tp1; tp2V = ind.last - ind.range * prof.tp2; }
+      else { stopV = ind.lo - ind.range * prof.stop * 0.6; tp1V = ind.hi; tp2V = ind.lo; }
+      stop = map(clamp01(stopV)); tp1 = map(clamp01(tp1V)); tp2 = map(clamp01(tp2V));
+    } else if (anchor != null && (action === "BUY" || action === "SELL")) {
+      anchored = true;
+      entry = anchor;
+      const riskPct = Math.max(0.0008, Math.min(0.005, Math.max(ind.volatility, 0.0008) * 6 * (prof.stop / 0.08)));
+      const rrTarget = Math.max(1.5, Math.min(3, (prof.tp1 / prof.stop) / 2.5));
+      const risk = anchor * riskPct, rew = risk * rrTarget;
+      if (action === "BUY") { stop = anchor - risk; tp1 = anchor + rew; tp2 = anchor + 2 * rew; }
+      else { stop = anchor + risk; tp1 = anchor - rew; tp2 = anchor - 2 * rew; }
+    }
     let rr = null;
     if (entry != null && stop != null && tp1 != null) {
       const risk = Math.abs(entry - stop), reward = Math.abs(tp1 - entry);
@@ -297,7 +307,7 @@
     }
     const support = canMap ? map(clamp01(ind.lo)) : null;
     const resistance = canMap ? map(clamp01(ind.hi)) : null;
-    return { entry, stop, tp1, tp2, rr, support, resistance, fmt, canMap };
+    return { entry, stop, tp1, tp2, rr, support, resistance, fmt, canMap, anchored };
   }
 
   function clamp01(v) { return Math.max(0, Math.min(1, v)); }
@@ -320,6 +330,8 @@
 
     if (plan.canMap) {
       lines.push(`🎯 KEY LEVELS — Support ≈ ${plan.fmt(plan.support)}, resistance ≈ ${plan.fmt(plan.resistance)} (mapped from your chart high/low). A confirmed break of either level on rising volume would invalidate or accelerate this setup.`);
+    } else if (plan.anchored) {
+      lines.push(`🎯 KEY LEVELS — Entry, stop and targets are real prices anchored to the live ${pair} rate (${plan.fmt(plan.entry)}), calibrated from the volatility measured on your chart and your ${tf} timeframe. Supply your chart's visible high & low to switch to exact chart-mapped levels.`);
     } else {
       lines.push(`🎯 KEY LEVELS — Supply your chart's visible high & low prices (left panel) and I will map these levels to exact prices. In normalized terms: support at the recent swing low, resistance at the recent swing high.`);
     }

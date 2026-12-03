@@ -83,6 +83,43 @@ test("confidence is bounded and reacts to quality/volatility", () => {
   assert.ok(hi <= 94 && lo >= 35);
 });
 
+test("buildTradePlan anchors real prices to live rate when chart range absent", () => {
+  const ind = A.computeIndicators(synthSeries("up"));
+  const buy = A.buildTradePlan("BUY", ind, { currentPrice: 1.0856, timeframe: "1h" });
+  assert.ok(buy.anchored && !buy.canMap);
+  assert.equal(buy.entry, 1.0856);
+  assert.ok(buy.stop < buy.entry && buy.tp1 > buy.entry && buy.tp2 > buy.tp1);
+  assert.ok(buy.rr >= 1.5 && buy.rr <= 3, `rr=${buy.rr}`);
+  const sell = A.buildTradePlan("SELL", ind, { currentPrice: 149.62, timeframe: "4hrs" });
+  assert.ok(sell.anchored);
+  assert.ok(sell.stop > sell.entry && sell.tp1 < sell.entry && sell.tp2 < sell.tp1);
+  const hold = A.buildTradePlan("HOLD", ind, { currentPrice: 1.0856 });
+  assert.ok(hold.anchored === false || hold.entry != null);
+});
+
+test("signal log supports per-item removal and clearing", () => {
+  const store = {};
+  const fakeLS = {
+    getItem: k => (k in store ? store[k] : null),
+    setItem: (k, v) => { store[k] = String(v); }
+  };
+  const origLS = globalThis.localStorage;
+  globalThis.localStorage = fakeLS;
+  try {
+    J.clearSignals();
+    J.addSignalRecord({ ts: 111, pair: "X/Y", action: "BUY", conf: 60, score: 10 });
+    J.addSignalRecord({ ts: 222, pair: "Z/W", action: "SELL", conf: 55, score: -8 });
+    assert.equal(J.signalLog().length, 2);
+    J.removeSignal(111);
+    assert.equal(J.signalLog().length, 1);
+    assert.equal(J.signalLog()[0].ts, 222);
+    J.removeSignal("222");
+    assert.equal(J.signalLog().length, 0);
+  } finally {
+    globalThis.localStorage = origLS;
+  }
+});
+
 test("directional verdicts never sit below 50% confidence; HOLD stays in a low band", () => {
   const weakSell = A.computeConfidence(20, 0.5, 0.02, "1m", "SELL");
   assert.ok(weakSell >= 50 && weakSell <= 94, `directional conf=${weakSell}`);

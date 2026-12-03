@@ -48,6 +48,14 @@
   document.addEventListener("click", e => { const b = e.target.closest("[data-goto]"); if (b) goto(b.dataset.goto); });
   $("burger").addEventListener("click", () => $("sidebar").classList.toggle("open"));
 
+  $("recentSignals").addEventListener("click", e => {
+    const del = e.target.closest("[data-del-signal]");
+    if (del) { J.removeSignal(del.dataset.delSignal); renderDashboard(); toast("Signal removed from history"); return; }
+    if (e.target.closest("#btnClearSignals")) {
+      if (confirm("Remove ALL signals from the history? This cannot be undone.")) { J.clearSignals(); renderDashboard(); toast("Signal history cleared"); }
+    }
+  });
+
   /* ---------------- global search ---------------- */
   const SEARCH_ITEMS = [
     { k: "pair", label: "EUR/USD", go: "feeds" }, { k: "pair", label: "GBP/USD", go: "feeds" },
@@ -116,8 +124,10 @@
     const rs = $("recentSignals");
     if (log.length) {
       rs.className = "";
-      rs.innerHTML = `<div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Pair</th><th>Signal</th><th>Confidence</th><th>Score</th></tr></thead><tbody>` +
-        log.map(r => `<tr><td class="muted">${new Date(r.ts).toLocaleString()}</td><td><b>${esc(r.pair) || "—"}</b></td><td class="${r.action === "BUY" ? "chg-pos" : r.action === "SELL" ? "chg-neg" : ""}">${esc(r.action)}</td><td>${esc(r.conf)}%</td><td>${r.score > 0 ? "+" : ""}${esc(r.score)}</td></tr>`).join("") + `</tbody></table></div>`;
+      const total = J.signalLog().length;
+      rs.innerHTML = `<div class="sig-tools"><span class="muted small">${total} signal${total === 1 ? "" : "s"} recorded · latest shown</span><button class="btn btn-sm sig-clear" id="btnClearSignals">🗑 Clear all</button></div>` +
+        `<div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Pair</th><th>Signal</th><th>Confidence</th><th>Score</th><th></th></tr></thead><tbody>` +
+        log.map(r => `<tr><td class="muted">${new Date(r.ts).toLocaleString()}</td><td><b>${esc(r.pair) || "—"}</b></td><td class="${r.action === "BUY" ? "chg-pos" : r.action === "SELL" ? "chg-neg" : ""}">${esc(r.action)}</td><td>${esc(r.conf)}%</td><td>${r.score > 0 ? "+" : ""}${esc(r.score)}</td><td><button class="del-sig" data-del-signal="${r.ts}" title="Remove this signal">✕</button></td></tr>`).join("") + `</tbody></table></div>`;
     } else {
       rs.className = "empty-note";
       rs.innerHTML = `No signals yet — upload a chart in <b>AI Chart Analysis</b> to get your first BUY/SELL call with confidence.`;
@@ -245,6 +255,14 @@
       rangeHigh: parseFloat($("inHigh").value) || null,
       rangeLow: parseFloat($("inLow").value) || null
     };
+    if (meta.currentPrice == null && meta.pair) {
+      const q = F.getPair(meta.pair.toUpperCase().replace("/", ""));
+      if (q && q.rate) {
+        meta.currentPrice = q.rate;
+        meta.priceDecimals = F.pipSize(meta.pair.toUpperCase().replace("/", ""));
+        meta.liveAnchored = true;
+      }
+    }
 
     const btn = $("btnAnalyze");
     btn.disabled = true; btn.textContent = "🧠 Reading candles…";
@@ -296,7 +314,7 @@
     const p = r.plan;
     const rr1 = p.rr ? Math.round(p.rr * 10) / 10 : null;
     const note = (a, b) => { const n = pipNote(a, b, meta); return n && rr1 ? `${n} (1:${rr1} RRR)` : n; };
-    const rel = p.canMap ? "" : " (chart-relative)";
+    const rel = p.canMap ? "" : p.anchored ? " (live-anchored)" : " (chart-relative)";
 
     if (r.action === "HOLD") {
       $("rrChip").textContent = "R:R —";

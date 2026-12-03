@@ -237,3 +237,10 @@ body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;back
 .ta-block { border: 1px solid rgba(148,163,184,.18); border-radius: 8px; padding: 12px 14px; background: rgba(15,23,42,.45); margin-bottom: 12px; }
 .ta-block .analysis-text { margin: 0; }
 @media (max-width: 640px) { .levels-grid, .struct-row { grid-template-columns: 1fr; } .rr-chip { margin-left: 0; } }
+
+
+/* ------- signal history tools ------- */
+.sig-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.del-sig { background: none; border: 1px solid rgba(148,163,184,.3); color: #94a3b8; border-radius: 6px; width: 24px; height: 24px; cursor: pointer; font-size: 11px; line-height: 1; }
+.del-sig:hover { color: #ef4444; border-color: rgba(239,68,68,.6); background: rgba(239,68,68,.08); }
+.sig-clear { color: #f87171; border-color: rgba(239,68,68,.4); }

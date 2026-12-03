@@ -61,19 +61,22 @@
     localStorage.setItem(SIG_KEY, JSON.stringify(s));
     return s;
   }
+  const SIGLOG_KEY = "fxlens_signal_log_v1";
+  function loadSigLog() {
+    try { return JSON.parse(localStorage.getItem(SIGLOG_KEY)) || []; } catch (e) { return []; }
+  }
+  function saveSigLog(log) { localStorage.setItem(SIGLOG_KEY, JSON.stringify(log.slice(0, 50))); }
   function addSignalRecord(rec) {
-    const KEY2 = "fxlens_signal_log_v1";
-    let log = [];
-    try { log = JSON.parse(localStorage.getItem(KEY2)) || []; } catch (e) { log = []; }
+    const log = loadSigLog();
     log.unshift(rec);
-    localStorage.setItem(KEY2, JSON.stringify(log.slice(0, 50)));
+    saveSigLog(log);
     return log;
   }
-  function signalLog() {
-    try { return JSON.parse(localStorage.getItem("fxlens_signal_log_v1")) || []; } catch (e) { return []; }
-  }
+  function signalLog() { return loadSigLog(); }
+  function removeSignal(ts) { saveSigLog(loadSigLog().filter(r => r.ts !== Number(ts))); }
+  function clearSignals() { saveSigLog([]); }
 
-  const api = { load, save, addTrade, removeTrade, clear, stats, signalUsage, consumeSignal, addSignalRecord, signalLog };
+  const api = { load, save, addTrade, removeTrade, clear, stats, signalUsage, consumeSignal, addSignalRecord, signalLog, removeSignal, clearSignals };
   root.FXLensJournal = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
