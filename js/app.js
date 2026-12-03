@@ -283,8 +283,10 @@
     $("scoreBar").style.left = Math.max(0, Math.min(100, (r.score + 100) / 2)) + "%";
 
     const p = r.plan;
+    const prof = A.tfProfile(meta.timeframe);
     $("tradePlan").innerHTML = `<table class="plan-table">
       <tr><td>Action</td><td class="val ${r.action === "BUY" ? "tp" : r.action === "SELL" ? "sl" : ""}">${r.action}${meta.pair ? " — " + esc(meta.pair.toUpperCase()) : ""}</td></tr>
+      <tr><td>Timeframe · Hold</td><td class="val">${meta.timeframe ? esc(meta.timeframe) + " — " + esc(prof.hold) : "Auto — " + esc(prof.hold)}</td></tr>
       <tr><td>Suggested entry zone</td><td class="val">${p.fmt(p.entry)}${p.canMap ? "" : " (chart-relative)"}</td></tr>
       <tr><td>Stop loss</td><td class="val sl">${p.fmt(p.stop)}</td></tr>
       <tr><td>Take profit 1 (partials)</td><td class="val tp">${p.fmt(p.tp1)}</td></tr>
