@@ -291,14 +291,21 @@
       else if (action === "SELL") { stopV = ind.hi + ind.range * prof.stop; tp1V = ind.last - ind.range * prof.tp1; tp2V = ind.last - ind.range * prof.tp2; }
       else { stopV = ind.lo - ind.range * prof.stop * 0.6; tp1V = ind.hi; tp2V = ind.lo; }
       stop = map(clamp01(stopV)); tp1 = map(clamp01(tp1V)); tp2 = map(clamp01(tp2V));
-    } else if (anchor != null && (action === "BUY" || action === "SELL")) {
+    } else if (anchor != null && (action === "BUY" || action === "SELL") && ind.last > 0) {
       anchored = true;
       entry = anchor;
-      const riskPct = Math.max(0.0008, Math.min(0.005, Math.max(ind.volatility, 0.0008) * 6 * (prof.stop / 0.08)));
+      const long = action === "BUY";
+      const ratio = v => anchor * (v / ind.last);
+      const swing = long ? ind.lo - ind.range * prof.stop : ind.hi + ind.range * prof.stop;
+      const swingT = long ? ind.last + ind.range * prof.tp1 : ind.last - ind.range * prof.tp1;
+      const clampPct = (v, a, b) => Math.max(a, Math.min(b, v));
+      const risk = anchor * clampPct(Math.abs(anchor - ratio(swing)) / anchor, 0.0005, 0.03);
       const rrTarget = Math.max(1.5, Math.min(3, (prof.tp1 / prof.stop) / 2.5));
-      const risk = anchor * riskPct, rew = risk * rrTarget;
-      if (action === "BUY") { stop = anchor - risk; tp1 = anchor + rew; tp2 = anchor + 2 * rew; }
-      else { stop = anchor + risk; tp1 = anchor - rew; tp2 = anchor - 2 * rew; }
+      const rew = Math.min(risk * 3.2, Math.max(risk * rrTarget, anchor * clampPct(Math.abs(ratio(swingT) - anchor) / anchor, 0.0008, 0.05)));
+      const rew2 = Math.min(rew * 2, anchor * 0.10);
+      stop = long ? anchor - risk : anchor + risk;
+      tp1 = long ? anchor + rew : anchor - rew;
+      tp2 = long ? anchor + rew2 : anchor - rew2;
     }
     let rr = null;
     if (entry != null && stop != null && tp1 != null) {
@@ -331,7 +338,7 @@
     if (plan.canMap) {
       lines.push(`🎯 KEY LEVELS — Support ≈ ${plan.fmt(plan.support)}, resistance ≈ ${plan.fmt(plan.resistance)} (mapped from your chart high/low). A confirmed break of either level on rising volume would invalidate or accelerate this setup.`);
     } else if (plan.anchored) {
-      lines.push(`🎯 KEY LEVELS — Entry, stop and targets are real prices anchored to the live ${pair} rate (${plan.fmt(plan.entry)}), calibrated from the volatility measured on your chart and your ${tf} timeframe. Supply your chart's visible high & low to switch to exact chart-mapped levels.`);
+      lines.push(`🎯 KEY LEVELS — Entry is the live ${pair} rate (${plan.fmt(plan.entry)}); stop is placed beyond the recent swing point measured on your chart image, and TP1 / TP2 come from the chart's own measured range scaled to your ${tf} timeframe. Supply your chart's visible high & low to switch to exact chart-mapped levels.`);
     } else {
       lines.push(`🎯 KEY LEVELS — Supply your chart's visible high & low prices (left panel) and I will map these levels to exact prices. In normalized terms: support at the recent swing low, resistance at the recent swing high.`);
     }

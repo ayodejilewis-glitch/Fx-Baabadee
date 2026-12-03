@@ -89,7 +89,11 @@ test("buildTradePlan anchors real prices to live rate when chart range absent", 
   assert.ok(buy.anchored && !buy.canMap);
   assert.equal(buy.entry, 1.0856);
   assert.ok(buy.stop < buy.entry && buy.tp1 > buy.entry && buy.tp2 > buy.tp1);
-  assert.ok(buy.rr >= 1.5 && buy.rr <= 3, `rr=${buy.rr}`);
+  assert.ok(buy.rr >= 1.5 && buy.rr <= 3.2, `rr=${buy.rr}`);
+  const riskPct = Math.abs(buy.entry - buy.stop) / buy.entry;
+  assert.ok(riskPct >= 0.0005 && riskPct <= 0.03, `riskPct=${riskPct}`);
+  const tp1d = Math.abs(buy.tp1 - buy.entry), tp2d = Math.abs(buy.tp2 - buy.entry);
+  assert.ok(tp2d >= tp1d * 1.5 && tp2d <= tp1d * 2.05, `tp2d/tp1d=${tp2d / tp1d}`);
   const sell = A.buildTradePlan("SELL", ind, { currentPrice: 149.62, timeframe: "4hrs" });
   assert.ok(sell.anchored);
   assert.ok(sell.stop > sell.entry && sell.tp1 < sell.entry && sell.tp2 < sell.tp1);

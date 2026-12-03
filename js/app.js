@@ -327,11 +327,21 @@
         <div class="level level-neutral"><span class="level-k">Additional take profit — TP2 (runner)</span><b class="level-v">—</b><i class="level-note">set once a BUY / SELL signal confirms</i></div>`;
     } else {
       $("rrChip").textContent = "R:R " + (rr1 ? rr1 + ":1" : "—");
-      $("levelsGrid").innerHTML = `
-        <div class="level level-entry"><span class="level-k">Entry price${meta.pair ? " · " + esc(meta.pair.toUpperCase()) : ""}</span><b class="level-v">${p.fmt(p.entry)}${rel}</b></div>
-        <div class="level level-stop"><span class="level-k">Stop loss</span><b class="level-v">${p.fmt(p.stop)}</b><i class="level-note">${esc(note(p.entry, p.stop))}</i></div>
-        <div class="level level-tp"><span class="level-k">Take profit 1 (partials)</span><b class="level-v">${p.fmt(p.tp1)}</b><i class="level-note">${esc(note(p.entry, p.tp1))}</i></div>
-        <div class="level level-tp"><span class="level-k">Additional take profit — TP2 (runner)</span><b class="level-v">${p.fmt(p.tp2)}</b><i class="level-note">${esc(note(p.entry, p.tp2))}</i></div>`;
+      if (p.anchored) {
+        $("levelsGrid").innerHTML = `
+        <div class="level level-entry"><span class="level-k">Entry price · ${esc(meta.pair.toUpperCase())}</span><b class="level-v">${p.fmt(p.entry)}${rel}</b></div>
+        <div class="level level-stop"><span class="level-k">Stop loss</span><b class="level-v">${p.fmt(p.stop)}</b><i class="level-note">${esc(note(p.entry, p.stop))} · beyond chart's recent swing ${r.action === "BUY" ? "low" : "high"}</i></div>
+        <div class="level level-tp"><span class="level-k">Take profit 1 (partials)</span><b class="level-v">${p.fmt(p.tp1)}</b><i class="level-note">${esc(note(p.entry, p.tp1))} · from chart's measured range</i></div>
+        <div class="level level-tp"><span class="level-k">Additional take profit — TP2 (runner)</span><b class="level-v">${p.fmt(p.tp2)}</b><i class="level-note">${esc(note(p.entry, p.tp2))} · runner target</i></div>`;
+      } else {
+        const tip = "type the pair above (e.g. EURUSD) to convert to live prices";
+        $("levelsGrid").innerHTML = `
+        <div class="level level-entry"><span class="level-k">Entry price</span><b class="level-v">at market</b><i class="level-note">${tip}</i></div>
+        <div class="level level-stop"><span class="level-k">Stop loss</span><b class="level-v">beyond recent swing ${r.action === "BUY" ? "low" : "high"}</b><i class="level-note">${tip}</i></div>
+        <div class="level level-tp"><span class="level-k">Take profit 1 (partials)</span><b class="level-v">measured move 1</b><i class="level-note">${tip}</i></div>
+        <div class="level level-tp"><span class="level-k">Additional take profit — TP2 (runner)</span><b class="level-v">measured move 2</b><i class="level-note">${tip}</i></div>`;
+        toast("Tip: type the pair (e.g. EURUSD) to get real entry / stop / target prices", 6000);
+      }
     }
 
     $("structureLabel").textContent = String(r.indicators.structureCode || "range").replace("-", " ").toUpperCase();
