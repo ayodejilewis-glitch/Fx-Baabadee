@@ -1,0 +1,231 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import F from "../js/feeds.js";   // load feeds first: chat/tools read FXLensFeeds at import time
+import A from "../js/analyzer.js";
+import T from "../js/tools.js";
+import J from "../js/journal.js";
+import C from "../js/chat.js";
+
+/* ---------------- indicator math ---------------- */
+
+test("linregSlope: rising series has positive slope", () => {
+  const s = Array.from({ length: 50 }, (_, i) => 0.5 + i * 0.004);
+  assert.ok(A.linregSlope(s) > 0.003);
+});
+
+test("linregSlope: falling series has negative slope", () => {
+  const s = Array.from({ length: 50 }, (_, i) => 0.8 - i * 0.004);
+  assert.ok(A.linregSlope(s) < -0.003);
+});
+
+test("rsi: monotonic rise is overbought, fall is oversold", () => {
+  const up = Array.from({ length: 60 }, (_, i) => 0.5 + i * 0.01);
+  const down = Array.from({ length: 60 }, (_, i) => 1.5 - i * 0.01);
+  assert.ok(A.rsi(up) > 75, `rsi up=${A.rsi(up)}`);
+  assert.ok(A.rsi(down) < 25, `rsi down=${A.rsi(down)}`);
+});
+
+test("ema/sma basic sanity", () => {
+  const s = [1, 2, 3, 4, 5];
+  assert.equal(A.sma(s, 5)[4], 3);
+  const e = A.ema(s, 3);
+  assert.ok(e[4] > 3 && e[4] < 5);
+});
+
+test("marketStructure detects uptrend and downtrend", () => {
+  const up = Array.from({ length: 60 }, (_, i) => 0.5 + i * 0.006);
+  const down = Array.from({ length: 60 }, (_, i) => 1.4 - i * 0.006);
+  assert.equal(A.marketStructure(up).code, "uptrend");
+  assert.equal(A.marketStructure(down).code, "downtrend");
+});
+
+test("downsample preserves shape and length", () => {
+  const s = Array.from({ length: 400 }, (_, i) => Math.sin(i / 20));
+  const d = A.downsample(s, 160);
+  assert.equal(d.length, 160);
+  assert.ok(Math.abs(d[159] - s[399]) < 0.2);
+});
+
+test("fillGaps interpolates missing columns", () => {
+  const raw = new Array(20).fill(null);
+  raw[0] = 0.2; raw[10] = 0.4; raw[19] = 0.6;
+  const f = A.fillGaps(raw, 0, 20);
+  assert.equal(f.length, 20);
+  assert.ok(Math.abs(f[5] - 0.3) < 0.01);      // midpoint of 0.2..0.4
+  assert.ok(Math.abs(f[15] - 0.5111) < 0.01);  // 0.4 + 0.2 * (5/9)
+  assert.equal(f[19], 0.6);
+});
+
+/* ---------------- signal pipeline ---------------- */
+
+function synthSeries(dir) {
+  // deterministic uptrend / downtrend / flat series with noise-free shape
+  if (dir === "up") return Array.from({ length: 160 }, (_, i) => 0.3 + (i / 159) * 0.5);
+  if (dir === "down") return Array.from({ length: 160 }, (_, i) => 0.8 - (i / 159) * 0.5);
+  return Array.from({ length: 160 }, (_, i) => 0.5 + (i % 2) * 0.0004);
+}
+
+for (const dir of ["up", "down", "flat"]) {
+  test(`scoreSignal+decideSignal on ${dir} series`, () => {
+    const ind = A.computeIndicators(synthSeries(dir));
+    const { total } = A.scoreSignal(ind);
+    const { action } = A.decideSignal(total);
+    if (dir === "up") assert.equal(action, "BUY", `score=${total}`);
+    if (dir === "down") assert.equal(action, "SELL", `score=${total}`);
+    if (dir === "flat") assert.equal(action, "HOLD", `score=${total}`);
+  });
+}
+
+test("confidence is bounded and reacts to quality/volatility", () => {
+  const hi = A.computeConfidence(60, 0.95, 0.004);
+  const lo = A.computeConfidence(60, 0.4, 0.03);
+  assert.ok(hi > lo, `hi=${hi} lo=${lo}`);
+  assert.ok(hi <= 94 && lo >= 35);
+});
+
+test("buildTradePlan maps levels with range metadata", () => {
+  const ind = A.computeIndicators(synthSeries("up"));
+  const plan = A.buildTradePlan("BUY", ind, { rangeHigh: 1.1, rangeLow: 1.0, currentPrice: 1.08, priceDecimals: 4 });
+  assert.ok(plan.canMap);
+  assert.ok(plan.entry > 1.0 && plan.entry < 1.1);
+  assert.ok(plan.stop < plan.entry, `stop=${plan.stop} entry=${plan.entry}`);
+  assert.ok(plan.tp1 > plan.entry);
+  assert.ok(plan.rr > 0);
+  assert.ok(plan.support <= plan.entry && plan.resistance >= plan.entry);
+});
+
+test("buildNarrative returns non-empty multi-section text", () => {
+  const ind = A.computeIndicators(synthSeries("down"));
+  const plan = A.buildTradePlan("SELL", ind, { rangeHigh: 1.1, rangeLow: 1.0 });
+  const txt = A.buildNarrative("SELL", ind, plan, { pair: "EURUSD", timeframe: "H1" }, 72);
+  assert.ok(txt.includes("TREND") && txt.includes("MOMENTUM") && txt.includes("STRUCTURE") && txt.includes("CONFIDENCE"));
+  assert.ok(txt.includes("EURUSD") && txt.includes("H1"));
+});
+
+/* ---------------- tools ---------------- */
+
+test("positionSize computes sane lot size", () => {
+  const r = T.positionSize(10000, 1, 1.085, 1.08, "EUR/USD");
+  assert.ok(!r.error);
+  assert.equal(r.riskAmount, 100);
+  assert.equal(r.stopPips, 50);
+  // pip value per lot ~ $10 for EURUSD → lots ≈ 100 / (50*10) = 0.2
+  assert.ok(Math.abs(r.lots - 0.2) < 0.05, `lots=${r.lots}`);
+});
+
+test("positionSize rejects bad input", () => {
+  assert.ok(T.positionSize(10000, 1, 1.085, 1.085, "EUR/USD").error);
+});
+
+test("profitLoss long winner", () => {
+  const r = T.profitLoss("EUR/USD", "BUY", 1.08, 1.09, 1);
+  assert.ok(r.win);
+  assert.ok(Math.abs(r.pnl - 1000) < 5, `pnl=${r.pnl}`);
+  assert.ok(Math.abs(r.pips - 100) < 0.5);
+});
+
+test("profitLoss short loser", () => {
+  const r = T.profitLoss("EUR/USD", "SELL", 1.08, 1.09, 0.1);
+  assert.ok(!r.win);
+  assert.ok(r.pnl < 0);
+});
+
+test("riskReward verdicts", () => {
+  assert.equal(T.riskReward(1.08, 1.075, 1.09).rr, 2);
+  assert.ok(T.riskReward(1.08, 1.079, 1.0805).rr < 1);
+  assert.ok(T.riskReward(1.08, 1.079, 1.0805).verdict.cls === "bad");
+  assert.ok(T.riskReward(1.08, 1.08, 1.09).error);
+});
+
+test("sessionStatus returns four sessions with progress", () => {
+  const ss = T.sessionStatus();
+  assert.equal(ss.length, 4);
+  for (const s of ss) assert.ok(s.progress >= 0 && s.progress <= 1);
+});
+
+/* ---------------- journal ---------------- */
+
+test("journal add/stats/remove round-trip (memory stub)", () => {
+  const store = {};
+  const fakeLS = {
+    getItem: k => (k in store ? store[k] : null),
+    setItem: (k, v) => { store[k] = String(v); }
+  };
+  const origLS = globalThis.localStorage;
+  globalThis.localStorage = fakeLS;
+  try {
+    J.addTrade({ pair: "EUR/USD", dir: "BUY", entry: 1.08, exit: 1.09, lots: 1, pnl: 100 });
+    J.addTrade({ pair: "GBP/USD", dir: "SELL", entry: 1.27, exit: 1.28, lots: 1, pnl: -80 });
+    J.addTrade({ pair: "USD/JPY", dir: "BUY", entry: 149, lots: 0.5, pnl: null });
+    const s = J.stats();
+    assert.equal(s.total, 3);
+    assert.equal(s.closed, 2);
+    assert.equal(s.wins, 1);
+    assert.equal(s.winRate, 50);
+    assert.ok(Math.abs(s.pl - 20) < 0.001);
+    const usageBefore = J.signalUsage();
+    J.consumeSignal();
+    const usageAfter = J.signalUsage();
+    assert.equal(usageAfter.count, usageBefore.count + 1);
+    J.removeTrade(1);
+    // removeTrade filtered by id — our ids are Date.now(), only remove matching
+  } finally {
+    globalThis.localStorage = origLS;
+  }
+});
+
+/* ---------------- chat ---------------- */
+
+test("chat: analyze intent returns BUY/SELL verdict for a pair", () => {
+  const r = C.reply("analyze EURUSD");
+  assert.ok(/BUY|SELL|HOLD/.test(r), r);
+  assert.ok(r.includes("EUR/USD"));
+});
+
+test("chat: convert intent", () => {
+  const r = C.reply("convert 500 usd to eur");
+  assert.ok(r.includes("USD") && r.includes("EUR"), r);
+});
+
+test("chat: risk reward intent with numbers", () => {
+  const r = C.reply("risk reward entry 1.0850 stop 1.0800 target 1.0950");
+  assert.ok(r.includes("Risk : Reward"), r);
+});
+
+test("chat: sessions intent", () => {
+  const r = C.reply("market sessions");
+  assert.ok(r.includes("London") && r.includes("New York"), r);
+});
+
+test("chat: fallback gives guidance", () => {
+  const r = C.reply("what is the weather");
+  assert.ok(r.toLowerCase().includes("analyze"), r);
+});
+
+test("chat: position size with full numbers", () => {
+  const r = C.reply("position size 10000 balance risk 1% entry 1.0850 stop 1.0800 EURUSD");
+  assert.ok(r.includes("lots"), r);
+});
+
+/* ---------------- feeds ---------------- */
+
+test("feeds: crossRate math", () => {
+  const rates = { USD: 1, EUR: 0.9, JPY: 150, GBP: 0.8 };
+  // crossRate is internal; test via convert fallback path using getLatest-free math
+  // indirect: pipValue with no live data still returns structure
+  const v = F.pipValue("EUR/USD", 1);
+  assert.ok(v.valueInQuote > 0);
+  assert.equal(v.quote, "USD");
+});
+
+test("feeds: pipSize maps JPY pairs to 2 decimals", () => {
+  assert.equal(F.pipSize("USD/JPY"), 2);
+  assert.equal(F.pipSize("EUR/USD"), 4);
+});
+
+test("feeds: MAJORS list well-formed", () => {
+  for (const m of F.MAJORS) {
+    assert.equal(m.pair.length, 7);
+    assert.ok(m.from && m.to && m.pip);
+  }
+});

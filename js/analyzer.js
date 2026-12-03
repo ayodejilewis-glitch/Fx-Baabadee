@@ -1,0 +1,392 @@
+/* FX Lens Pro — Chart Vision Analyzer
+ * Extracts a price series from a chart screenshot (line or candlestick),
+ * computes technical indicators, and produces a BUY / SELL / HOLD verdict
+ * with a calibrated confidence level and a written expert breakdown.
+ */
+(function (root) {
+  "use strict";
+
+  /* ---------------- image -> series extraction ---------------- */
+
+  function extractSeriesFromImage(img, opts) {
+    opts = opts || {};
+    const maxW = 900;
+    const scale = Math.min(1, maxW / img.width);
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+    const data = ctx.getImageData(0, 0, w, h).data;
+
+    // Trim edges where axis labels / watermarks usually live.
+    const x0 = Math.round(w * 0.03), x1 = Math.round(w * 0.97);
+    const y0 = Math.round(h * 0.03), y1 = Math.round(h * 0.94);
+
+    const bg = estimateBackgroundColor(data, w, h);
+
+    let linePix = 0, bullPix = 0, bearPix = 0, otherPix = 0;
+    // colStats[x] = { ys:[], line:[], bull:[], bear:[] } — filled lazily
+    const colYs = new Array(w), colLine = new Array(w), colBull = new Array(w), colBear = new Array(w);
+
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const i = (y * w + x) * 4;
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const cls = classifyPixel(r, g, b, bg);
+        if (cls === 0) continue;
+        otherPix++;
+        if (cls === 1) { (colLine[x] || (colLine[x] = [])).push(y); linePix++; }
+        else if (cls === 2) { (colBull[x] || (colBull[x] = [])).push(y); bullPix++; }
+        else if (cls === 3) { (colBear[x] || (colBear[x] = [])).push(y); bearPix++; }
+      }
+    }
+
+    const colored = linePix + bullPix + bearPix;
+    if (colored < w * 3) return { error: "Could not find a price line or candles. Try a cleaner screenshot with visible candles or a colored line.", canvas, w, h };
+
+    const mode = linePix > (bullPix + bearPix) * 0.8 ? "line" : "candles";
+
+    const raw = new Array(w).fill(null);
+    for (let x = x0; x < x1; x++) {
+      let ys = null;
+      if (mode === "line") ys = colLine[x];
+      else {
+        const bulls = colBull[x] || [], bears = colBear[x] || [];
+        if (bulls.length + bears.length > 0) ys = bulls.concat(bears);
+      }
+      if (!ys || ys.length === 0) continue;
+      // Use the median colored pixel; robust to wicks, labels and glow.
+      ys.sort((a, b) => a - b);
+      const med = ys[Math.floor(ys.length / 2)];
+      raw[x] = (h - med) / h; // invert: up on chart = higher value
+    }
+
+    // Fill small gaps by linear interpolation.
+    const series = fillGaps(raw, x0, x1);
+    const validCols = series.filter(v => v !== null).length;
+    const quality = validCols / (x1 - x0);
+
+    // Downsample to ~160 points for stable indicator math.
+    const dense = series.filter(v => v !== null);
+    const points = downsample(dense, 160);
+
+    return { points, quality, mode, colored, canvas, w, h, bg };
+  }
+
+  function estimateBackgroundColor(data, w, h) {
+    const corners = [[2, 2], [w - 3, 2], [2, h - 3], [w - 3, h - 3], [w >> 1, 2]];
+    let r = 0, g = 0, b = 0;
+    for (const [x, y] of corners) {
+      const i = (y * w + x) * 4;
+      r += data[i]; g += data[i + 1]; b += data[i + 2];
+    }
+    return { r: r / corners.length, g: g / corners.length, b: b / corners.length };
+  }
+
+  // 0 = ignore (background / grid / text), 1 = line, 2 = bullish, 3 = bearish
+  function classifyPixel(r, g, b, bg) {
+    const dr = r - bg.r, dg = g - bg.g, db = b - bg.b;
+    const distBg = Math.sqrt(dr * dr + dg * dg + db * db);
+    if (distBg < 42) return 0;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    const sat = mx === 0 ? 0 : (mx - mn) / mx;
+    if (sat < 0.22) return 0;                 // greys: grid, labels, wicks
+    if (g > r * 1.25 && g > b * 1.1) return 2; // green
+    if (r > g * 1.3 && r > b * 1.05) return 3; // red
+    return 1;                                  // other saturated color = line
+  }
+
+  function fillGaps(raw, x0, x1) {
+    const out = raw.slice();
+    let lastIdx = -1;
+    for (let x = x0; x < x1; x++) if (out[x] !== null) { if (lastIdx >= 0 && x - lastIdx > 1) { const a = out[lastIdx], b = out[x]; for (let k = lastIdx + 1; k < x; k++) out[k] = a + (b - a) * (k - lastIdx) / (x - lastIdx); } lastIdx = x; }
+    return out;
+  }
+
+  function downsample(arr, n) {
+    if (arr.length <= n) return arr.slice();
+    const out = [], step = arr.length / n;
+    for (let i = 0; i < n; i++) {
+      const s = Math.floor(i * step), e = Math.min(arr.length, Math.floor((i + 1) * step));
+      let sum = 0; for (let k = s; k < e; k++) sum += arr[k];
+      out.push(sum / Math.max(1, e - s));
+    }
+    return out;
+  }
+
+  /* ---------------- indicators ---------------- */
+
+  function sma(series, p) {
+    const out = new Array(series.length).fill(null);
+    let sum = 0;
+    for (let i = 0; i < series.length; i++) {
+      sum += series[i];
+      if (i >= p) sum -= series[i - p];
+      if (i >= p - 1) out[i] = sum / p;
+    }
+    return out;
+  }
+
+  function ema(series, p) {
+    const out = [], k = 2 / (p + 1);
+    let prev = series[0];
+    for (let i = 0; i < series.length; i++) { prev = i === 0 ? series[0] : series[i] * k + prev * (1 - k); out.push(prev); }
+    return out;
+  }
+
+  function rsi(series, p) {
+    p = p || 14;
+    if (series.length < p + 2) return 50;
+    let gains = 0, losses = 0;
+    for (let i = 1; i <= p; i++) { const d = series[i] - series[i - 1]; if (d > 0) gains += d; else losses -= d; }
+    let ag = gains / p, al = losses / p;
+    for (let i = p + 1; i < series.length; i++) {
+      const d = series[i] - series[i - 1];
+      ag = (ag * (p - 1) + Math.max(d, 0)) / p;
+      al = (al * (p - 1) + Math.max(-d, 0)) / p;
+    }
+    if (al === 0) return 100;
+    return 100 - 100 / (1 + ag / al);
+  }
+
+  function linregSlope(series) {
+    const n = series.length;
+    if (n < 3) return 0;
+    let sx = 0, sy = 0, sxy = 0, sxx = 0;
+    for (let i = 0; i < n; i++) { sx += i; sy += series[i]; sxy += i * series[i]; sxx += i * i; }
+    const denom = n * sxx - sx * sx;
+    return denom === 0 ? 0 : (n * sxy - sx * sy) / denom;
+  }
+
+  function stdev(series) {
+    if (series.length < 2) return 0;
+    const m = series.reduce((a, b) => a + b, 0) / series.length;
+    return Math.sqrt(series.reduce((a, b) => a + (b - m) * (b - m), 0) / (series.length - 1));
+  }
+
+  function marketStructure(series) {
+    const n = series.length, q = Math.max(2, Math.floor(n / 4));
+    const seg = i => series.slice(i * q, i === 3 ? n : (i + 1) * q);
+    const hi = s => Math.max.apply(null, s), lo = s => Math.min.apply(null, s);
+    const s0 = seg(0), s1 = seg(1), s2 = seg(2), s3 = seg(3);
+    const hh = hi(s2) > hi(s0) && hi(s3) > hi(s1);
+    const hl = lo(s2) > lo(s0) && lo(s3) > lo(s1);
+    const lh = hi(s2) < hi(s0) && hi(s3) < hi(s1);
+    const ll = lo(s2) < lo(s0) && lo(s3) < lo(s1);
+    if (hh && hl) return { code: "uptrend", label: "Higher highs & higher lows (bullish structure)", score: 1 };
+    if (lh && ll) return { code: "downtrend", label: "Lower highs & lower lows (bearish structure)", score: -1 };
+    if (hh || hl) return { code: "bullish-lean", label: "Higher highs / higher lows forming (mildly bullish)", score: 0.5 };
+    if (lh || ll) return { code: "bearish-lean", label: "Lower highs / lower lows forming (mildly bearish)", score: -0.5 };
+    return { code: "range", label: "Sideways / range-bound structure", score: 0 };
+  }
+
+  /* ---------------- scoring ---------------- */
+
+  function computeIndicators(points) {
+    const closes = points;
+    const fast = ema(closes, Math.max(3, Math.round(closes.length * 0.07)));
+    const slow = ema(closes, Math.max(6, Math.round(closes.length * 0.2)));
+    const last = closes[closes.length - 1];
+    const win = closes.slice(-Math.max(20, Math.round(closes.length * 0.35)));
+    const hi = Math.max.apply(null, win), lo = Math.min.apply(null, win);
+    const range = hi - lo || 1e-9;
+    const returns = [];
+    for (let i = 1; i < closes.length; i++) returns.push((closes[i] - closes[i - 1]) / (closes[i - 1] || 1e-9));
+    const slope = linregSlope(closes.slice(-Math.max(10, Math.round(closes.length * 0.3))));
+    return {
+      last, fast: fast[fast.length - 1], slow: slow[slow.length - 1],
+      rsi: rsi(closes), slopeNorm: slope / (Math.abs(last) + 1e-9) * closes.length,
+      hi, lo, range, posInRange: (last - lo) / range,
+      volatility: stdev(returns),
+      structure: marketStructure(closes),
+      recentHighIdx: win.indexOf(hi), recentLowIdx: win.indexOf(lo)
+    };
+  }
+
+  function scoreSignal(ind) {
+    const parts = [];
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+    // 1. Trend slope (30%): normalized slope over recent window
+    const slopeScore = clamp(ind.slopeNorm * 450, -1, 1);
+    parts.push({ key: "trend", weight: 0.30, score: slopeScore });
+
+    // 2. EMA cross (20%)
+    const emaDiff = (ind.fast - ind.slow) / (ind.range || 1e-9) * 6;
+    parts.push({ key: "ema", weight: 0.20, score: clamp(emaDiff, -1, 1) });
+
+    // 3. RSI (15%) — momentum, and extremes fade (mean reversion)
+    let rsiScore = (ind.rsi - 50) / 30;
+    if (ind.rsi > 72) rsiScore = -(ind.rsi - 72) / 15; // overbought: fade the move
+    if (ind.rsi < 28) rsiScore = (28 - ind.rsi) / 15;  // oversold: buy-the-dip bias
+    parts.push({ key: "rsi", weight: 0.15, score: clamp(rsiScore, -1, 1) });
+
+    // 4. Market structure (20%)
+    parts.push({ key: "structure", weight: 0.20, score: ind.structure.score });
+
+    // 5. Position in range (15%) — near range low favors longs, near high favors shorts
+    const posScore = (0.5 - ind.posInRange) * 2;
+    parts.push({ key: "range", weight: 0.15, score: clamp(posScore, -1, 1) });
+
+    const total = parts.reduce((a, p) => a + p.score * p.weight, 0) * 100;
+    return { total: Math.round(total * 10) / 10, parts };
+  }
+
+  function decideSignal(score) {
+    if (score >= 18) return { action: "BUY", tone: "bullish" };
+    if (score <= -18) return { action: "SELL", tone: "bearish" };
+    return { action: "HOLD", tone: "neutral" };
+  }
+
+  function computeConfidence(score, quality, volatility) {
+    const strength = Math.min(1, Math.abs(score) / 60);
+    const qFactor = 0.55 + 0.45 * Math.min(1, quality * 1.35);
+    const vPenalty = 1 / (1 + volatility * 55);
+    const conf = (38 + strength * 55) * qFactor * vPenalty;
+    return Math.round(Math.max(35, Math.min(94, conf)));
+  }
+
+  /* ---------------- price mapping + trade plan ---------------- */
+
+  function buildTradePlan(action, ind, meta) {
+    const canMap = !!(meta && meta.rangeHigh != null && meta.rangeLow != null && meta.rangeHigh > meta.rangeLow);
+    const map = v => canMap ? meta.rangeLow + v * (meta.rangeHigh - meta.rangeLow) : null;
+    const fmt = p => p == null ? "—" : (meta && meta.priceDecimals != null ? p.toFixed(meta.priceDecimals) : p.toFixed(canMap ? 5 : 4));
+    const entry = canMap ? map(ind.last) : null;
+    let stopV, tp1V, tp2V;
+    if (action === "BUY") { stopV = ind.lo - ind.range * 0.08; tp1V = ind.last + ind.range * 0.4; tp2V = ind.last + ind.range * 0.8; }
+    else if (action === "SELL") { stopV = ind.hi + ind.range * 0.08; tp1V = ind.last - ind.range * 0.4; tp2V = ind.last - ind.range * 0.8; }
+    else { stopV = ind.lo - ind.range * 0.05; tp1V = ind.hi; tp2V = ind.lo; }
+    const stop = canMap ? map(clamp01(stopV)) : null;
+    const tp1 = canMap ? map(clamp01(tp1V)) : null;
+    const tp2 = canMap ? map(clamp01(tp2V)) : null;
+    let rr = null;
+    if (entry != null && stop != null && tp1 != null) {
+      const risk = Math.abs(entry - stop), reward = Math.abs(tp1 - entry);
+      rr = risk > 0 ? Math.round(reward / risk * 100) / 100 : null;
+    }
+    const support = canMap ? map(clamp01(ind.lo)) : null;
+    const resistance = canMap ? map(clamp01(ind.hi)) : null;
+    return { entry, stop, tp1, tp2, rr, support, resistance, fmt, canMap };
+  }
+
+  function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+
+  /* ---------------- narrative ---------------- */
+
+  function buildNarrative(action, ind, plan, meta, conf) {
+    const pair = (meta && meta.pair) ? meta.pair.toUpperCase() : "this pair";
+    const tf = (meta && meta.timeframe) ? meta.timeframe : "unknown";
+    const rsiTxt = ind.rsi > 70 ? "overbought" : ind.rsi < 30 ? "oversold" : ind.rsi > 55 ? "bullish momentum" : ind.rsi < 45 ? "bearish momentum" : "neutral momentum";
+    const lines = [];
+
+    lines.push(`📊 ${pair} · ${tf} — technical readout extracted from your chart image (${action} bias, ${conf}% confidence).`);
+
+    lines.push(`📈 TREND — The extracted price action shows a ${ind.slopeNorm > 0.02 ? "clearly rising" : ind.slopeNorm < -0.02 ? "clearly declining" : "flat / consolidating"} trajectory. Fast EMA is ${ind.fast > ind.slow ? "above" : "below"} the slow EMA, which ${ind.fast > ind.slow ? "supports upside continuation" : "favors downside pressure"}.`);
+
+    lines.push(`⚡ MOMENTUM — RSI(${14}) reads ${ind.rsi.toFixed(1)} → ${rsiTxt}. ${ind.rsi > 72 ? "Buyers look stretched; chasing here carries pullback risk." : ind.rsi < 28 ? "Sellers look exhausted; a bounce attempt is statistically likely." : "Momentum is consistent with the prevailing trend."}`);
+
+    lines.push(`🧱 STRUCTURE — ${ind.structure.label}. Price is sitting at ${(ind.posInRange * 100).toFixed(0)}% of its recent range (${(ind.volatility * 100).toFixed(2)}% per-bar volatility ${ind.volatility > 0.012 ? "— elevated, size positions carefully" : "— normal"}).`);
+
+    if (plan.canMap) {
+      lines.push(`🎯 KEY LEVELS — Support ≈ ${plan.fmt(plan.support)}, resistance ≈ ${plan.fmt(plan.resistance)} (mapped from your chart high/low). A confirmed break of either level on rising volume would invalidate or accelerate this setup.`);
+    } else {
+      lines.push(`🎯 KEY LEVELS — Supply your chart's visible high & low prices (left panel) and I will map these levels to exact prices. In normalized terms: support at the recent swing low, resistance at the recent swing high.`);
+    }
+
+    if (action === "BUY") lines.push(`✅ EXECUTION — Bias is long. Wait for a pullback toward the fast EMA / mid-range rather than chasing extended candles; enter on a bullish rejection candle, stop below the recent swing low, and take partials at TP1. Invalidated if structure prints a lower low.`);
+    else if (action === "SELL") lines.push(`✅ EXECUTION — Bias is short. Sell rallies into resistance / the slow EMA; enter on a bearish rejection candle, stop above the recent swing high, and take partials at TP1. Invalidated if structure prints a higher high.`);
+    else lines.push(`⏸ EXECUTION — Signals conflict; the professional play is patience. Wait for a decisive break of the range with a retest, or for RSI to reach an extreme before acting. No-trade is a valid trade.`);
+
+    lines.push(`🎚 CONFIDENCE — ${conf}% reflects signal agreement across trend, momentum and structure, adjusted for extraction quality${(meta && meta.timeframe) ? "" : " and unknown timeframe"}. Treat 50–65% as a lean, 65–80% as actionable with risk management, 80%+ as high-conviction (rare).`);
+
+    return lines.join("\n\n");
+  }
+
+  /* ---------------- public API ---------------- */
+
+  function analyzeChart(img, meta) {
+    meta = meta || {};
+    if (meta.currentPrice != null && meta.rangeHigh != null && meta.rangeLow != null && meta.rangeHigh > meta.rangeLow) {
+      meta.priceDecimals = (meta.currentPrice.toString().split(".")[1] || "").length || 4;
+    }
+    const ex = extractSeriesFromImage(img, meta);
+    if (ex.error) return { error: ex.error };
+    if (!ex.points || ex.points.length < 12) return { error: "Chart too small or unreadable — please upload a larger, cleaner screenshot." };
+
+    const ind = computeIndicators(ex.points);
+    const { total, parts } = scoreSignal(ind);
+    const { action, tone } = decideSignal(total);
+    const conf = computeConfidence(total, ex.quality, ind.volatility);
+    const plan = buildTradePlan(action, ind, meta);
+    const narrative = buildNarrative(action, ind, plan, meta, conf);
+
+    return {
+      action, tone, score: total, parts, confidence: conf,
+      indicators: {
+        rsi: Math.round(ind.rsi * 10) / 10,
+        structure: ind.structure.label,
+        volatility: Math.round(ind.volatility * 10000) / 10000,
+        posInRange: Math.round(ind.posInRange * 100),
+        trendDir: ind.slopeNorm > 0.02 ? "up" : ind.slopeNorm < -0.02 ? "down" : "flat"
+      },
+      plan, narrative, mode: ex.mode, quality: Math.round(ex.quality * 100),
+      points: ex.points, canvas: ex.canvas, w: ex.w, h: ex.h
+    };
+  }
+
+  /* Full pipeline including the annotation overlay draw step (browser only). */
+  function analyzeAndAnnotate(img, meta, overlayCanvas) {
+    const result = analyzeChart(img, meta);
+    if (result.error || !overlayCanvas) return result;
+    const ctx = overlayCanvas.getContext("2d");
+    overlayCanvas.width = result.w; overlayCanvas.height = result.h;
+    ctx.clearRect(0, 0, result.w, result.h);
+    ctx.drawImage(img, 0, 0, result.w, result.h);
+
+    const pts = result.points, n = pts.length;
+    const xOff = Math.round(result.w * 0.03), xSpan = result.w * 0.94;
+    const yOf = v => result.h * 0.03 + (1 - v) * result.h * 0.91;
+    const xOf = i => xOff + (i / (n - 1)) * xSpan;
+
+    // regression trend line
+    const win = pts.slice(-Math.max(20, Math.round(n * 0.5)));
+    const slope = linregSlope(win), inter = win.reduce((a, b) => a + b, 0) / win.length - slope * (win.length - 1) / 2;
+    ctx.strokeStyle = "rgba(59,130,246,.9)"; ctx.lineWidth = 2; ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.moveTo(xOf(n - win.length), yOf(inter));
+    ctx.lineTo(xOf(n - 1), yOf(inter + slope * (win.length - 1)));
+    ctx.stroke(); ctx.setLineDash([]);
+
+    // support / resistance
+    const winAll = pts.slice(-Math.max(20, Math.round(n * 0.35)));
+    const hi = Math.max.apply(null, winAll), lo = Math.min.apply(null, winAll);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(34,197,94,.85)";
+    ctx.beginPath(); ctx.moveTo(xOff, yOf(lo)); ctx.lineTo(result.w - xOff, yOf(lo)); ctx.stroke();
+    ctx.strokeStyle = "rgba(239,68,68,.85)";
+    ctx.beginPath(); ctx.moveTo(xOff, yOf(hi)); ctx.lineTo(result.w - xOff, yOf(hi)); ctx.stroke();
+    ctx.font = "bold 12px sans-serif";
+    ctx.fillStyle = "rgba(34,197,94,1)"; ctx.fillText("SUPPORT", xOff + 6, yOf(lo) - 5);
+    ctx.fillStyle = "rgba(239,68,68,1)"; ctx.fillText("RESISTANCE", xOff + 6, yOf(hi) - 5);
+
+    // last price marker
+    const lx = xOf(n - 1), ly = yOf(pts[n - 1]);
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(lx, ly, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(34,211,238,.9)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(lx, ly, 9, 0, Math.PI * 2); ctx.stroke();
+
+    return result;
+  }
+
+  const api = {
+    extractSeriesFromImage, classifyPixel, fillGaps, downsample,
+    sma, ema, rsi, linregSlope, stdev, marketStructure,
+    computeIndicators, scoreSignal, decideSignal, computeConfidence,
+    buildTradePlan, buildNarrative, analyzeChart, analyzeAndAnnotate
+  };
+
+  root.FXLensAnalyzer = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})(typeof window !== "undefined" ? window : globalThis);

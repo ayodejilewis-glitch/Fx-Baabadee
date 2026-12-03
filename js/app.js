@@ -1,0 +1,416 @@
+/* FX Lens Pro — App shell: navigation, views, rendering, events */
+(function () {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const A = window.FXLensAnalyzer, F = window.FXLensFeeds, T = window.FXLensTools, J = window.FXLensJournal, C = window.FXLensChat;
+
+  const TITLES = {
+    dashboard: ["Dashboard", "Your trading command center"],
+    analyze: ["AI Chart Analysis", "Upload a chart → get an expert BUY / SELL / HOLD verdict with confidence"],
+    feeds: ["Live Feeds", "Real-time reference rates for the majors and crosses"],
+    chat: ["AI Assistant", "Chat with Lens AI — analysis, conversions, calculations"],
+    tools: ["Trading Tools", "Position sizing, P/L, risk:reward, converter and sessions"],
+    journal: ["Trading Journal", "Track every trade — your edge is in the data"]
+  };
+
+  function toast(msg, ms) {
+    const t = $("toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), ms || 3200);
+  }
+
+  /* ---------------- navigation ---------------- */
+  let currentView = "dashboard";
+  function goto(view) {
+    if (!TITLES[view]) return;
+    currentView = view;
+    document.querySelectorAll(".view").forEach(v => v.classList.add("hidden"));
+    $("view-" + view).classList.remove("hidden");
+    document.querySelectorAll(".nav-link").forEach(l => l.classList.toggle("active", l.dataset.view === view));
+    $("viewTitle").textContent = TITLES[view][0];
+    $("viewSubtitle").textContent = TITLES[view][1];
+    $("sidebar").classList.remove("open");
+    if (view === "dashboard") renderDashboard();
+    if (view === "feeds") renderFeeds();
+    if (view === "journal") renderJournal();
+    if (view === "tools") renderSessions();
+  }
+  document.querySelectorAll(".nav-link").forEach(l => l.addEventListener("click", () => goto(l.dataset.view)));
+  document.addEventListener("click", e => { const b = e.target.closest("[data-goto]"); if (b) goto(b.dataset.goto); });
+  $("burger").addEventListener("click", () => $("sidebar").classList.toggle("open"));
+
+  /* ---------------- global search ---------------- */
+  const SEARCH_ITEMS = [
+    { k: "pair", label: "EUR/USD", go: "feeds" }, { k: "pair", label: "GBP/USD", go: "feeds" },
+    { k: "pair", label: "USD/JPY", go: "feeds" }, { k: "pair", label: "USD/CHF", go: "feeds" },
+    { k: "pair", label: "AUD/USD", go: "feeds" }, { k: "pair", label: "NZD/USD", go: "feeds" },
+    { k: "pair", label: "USD/CAD", go: "feeds" }, { k: "pair", label: "EUR/GBP", go: "feeds" },
+    { k: "pair", label: "EUR/JPY", go: "feeds" }, { k: "pair", label: "GBP/JPY", go: "feeds" },
+    { k: "view", label: "AI Chart Analysis", go: "analyze" }, { k: "view", label: "Live Feeds", go: "feeds" },
+    { k: "view", label: "AI Assistant (chat)", go: "chat" }, { k: "view", label: "Trading Tools", go: "tools" },
+    { k: "view", label: "Trading Journal", go: "journal" },
+    { k: "tool", label: "Position Size Calculator", go: "tools" }, { k: "tool", label: "Pip Value & P/L", go: "tools" },
+    { k: "tool", label: "Risk : Reward", go: "tools" }, { k: "tool", label: "Currency Converter", go: "tools" },
+    { k: "tool", label: "Market Sessions", go: "tools" }
+  ];
+  $("globalSearch").addEventListener("input", e => {
+    const q = e.target.value.trim().toLowerCase();
+    const box = $("searchResults");
+    if (!q) { box.style.display = "none"; return; }
+    const hits = SEARCH_ITEMS.filter(i => i.label.toLowerCase().includes(q.replace(/[^a-z]/g, "")) || i.k.startsWith(q)).slice(0, 8);
+    box.innerHTML = hits.length ? hits.map(h => `<div class="sr" data-go="${h.go}" data-label="${h.label}">${h.label}<span class="k">${h.k}</span></div>`).join("") : `<div class="sr">No match — try “analyze” or a pair like EURUSD<span class="k">hint</span></div>`;
+    box.style.display = "block";
+    box.querySelectorAll(".sr[data-go]").forEach(el => el.addEventListener("mousedown", ev => {
+      ev.preventDefault();
+      goto(el.dataset.go);
+      const q2 = el.dataset.label.toLowerCase();
+      if (currentView === "chat" && q2.includes("/")) { $("chatInput").value = "analyze " + el.dataset.label.replace("/", ""); sendChat(); }
+      $("globalSearch").value = ""; box.style.display = "none";
+    }));
+  });
+  document.addEventListener("click", e => { if (!e.target.closest(".search-wrap")) $("searchResults").style.display = "none"; });
+
+  /* ---------------- dashboard ---------------- */
+  function fmtMoney(v) { return (v < 0 ? "-$" : "$") + Math.abs(v).toFixed(2); }
+
+  function renderDashboard() {
+    const s = J.stats();
+    $("statSignals").textContent = J.signalLog().length;
+    $("statWinRate").textContent = s.winRate != null ? s.winRate + "%" : "—";
+    $("statWinSub").textContent = s.closed ? `${s.wins}W / ${s.losses}L across ${s.closed} closed trades` : "no decided trades yet";
+    const plEl = $("statPL");
+    plEl.textContent = fmtMoney(s.pl);
+    plEl.parentElement.classList.toggle("pl-pos", s.pl > 0);
+    plEl.parentElement.classList.toggle("pl-neg", s.pl < 0);
+    $("statActive").textContent = s.open;
+
+    const usage = J.signalUsage();
+    $("planUsage").textContent = `Signals today: ${usage.count} / ${usage.limit}`;
+    $("planBar").style.width = Math.min(100, usage.count / usage.limit * 100) + "%";
+
+    const log = J.signalLog().slice(0, 6);
+    const rs = $("recentSignals");
+    if (log.length) {
+      rs.className = "";
+      rs.innerHTML = `<div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Pair</th><th>Signal</th><th>Confidence</th><th>Score</th></tr></thead><tbody>` +
+        log.map(r => `<tr><td class="muted">${new Date(r.ts).toLocaleString()}</td><td><b>${r.pair || "—"}</b></td><td class="${r.action === "BUY" ? "chg-pos" : r.action === "SELL" ? "chg-neg" : ""}">${r.action}</td><td>${r.conf}%</td><td>${r.score > 0 ? "+" : ""}${r.score}</td></tr>`).join("") + `</tbody></table></div>`;
+    } else {
+      rs.className = "empty-note";
+      rs.innerHTML = `No signals yet — upload a chart in <b>AI Chart Analysis</b> to get your first BUY/SELL call with confidence.`;
+    }
+    renderSnapshot();
+  }
+
+  function sparkSVG(values, up) {
+    if (!values || values.length < 2) return "";
+    const w = 120, h = 26, mn = Math.min.apply(null, values), mx = Math.max.apply(null, values), rng = (mx - mn) || 1e-9;
+    const pts = values.map((v, i) => `${(i / (values.length - 1) * w).toFixed(1)},${(h - (v - mn) / rng * (h - 4) - 2).toFixed(1)}`);
+    const color = up ? "#22c55e" : "#ef4444";
+    return `<svg class="pair-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polyline fill="none" stroke="${color}" stroke-width="1.8" points="${pts.join(" ")}"/></svg>`;
+  }
+
+  function renderSnapshot() {
+    const rows = F.MAJORS.slice(0, 5).map(m => {
+      const p = F.getPair(m);
+      if (!p || p.rate == null) return "";
+      return `<tr><td><b>${m.pair}</b></td><td>${p.rate.toFixed(p.pip || 4)}</td><td>${sparkSVG(p.spark, (p.chg || 0) >= 0)}</td></tr>`;
+    }).join("");
+    $("snapshotTable").querySelector("tbody").innerHTML = rows || `<tr><td colspan="3" class="muted">Loading live rates…</td></tr>`;
+    const l = F.getLatest();
+    if (l) $("snapUpdated").textContent = (l.live ? "🟢 live · " : "🟠 offline sample · ") + new Date(l.ts).toLocaleTimeString();
+  }
+
+  /* ---------------- feeds ---------------- */
+  function renderFeeds() {
+    const grid = $("pairGrid");
+    grid.innerHTML = F.MAJORS.map(m => {
+      const p = F.getPair(m);
+      if (!p || p.rate == null) return "";
+      const up = (p.chg || 0) >= 0;
+      return `<div class="pair-card">
+        <div class="pair-top"><span class="pair-name">${m.pair}</span><span class="pair-chg ${up ? "pair-up" : "pair-down"}">${p.chg == null ? "" : (up ? "▲ +" : "▼ ") + p.chg.toFixed(2) + "%"}</span></div>
+        <div class="pair-rate">${p.rate.toFixed(m.pip)}</div>
+        ${sparkSVG(p.spark, up)}
+        <div class="small muted">${p.live ? "🟢 live" : "🟠 offline sample"} · <a href="#" class="chatlink" data-pair="${m.pair}">ask AI</a></div>
+      </div>`;
+    }).join("");
+    grid.querySelectorAll(".chatlink").forEach(a => a.addEventListener("click", e => {
+      e.preventDefault();
+      goto("chat");
+      $("chatInput").value = "analyze " + a.dataset.pair.replace("/", "");
+      sendChat();
+    }));
+
+    const body = $("rateBoard").querySelector("tbody");
+    body.innerHTML = F.MAJORS.map(m => {
+      const p = F.getPair(m);
+      if (!p || p.rate == null) return "";
+      const up = (p.chg || 0) >= 0;
+      return `<tr><td><b>${m.pair}</b></td><td>${p.rate.toFixed(m.pip)}</td><td class="${up ? "chg-pos" : "chg-neg"}">${p.chg == null ? "—" : (up ? "+" : "") + p.chg.toFixed(2) + "%"}</td><td>${sparkSVG(p.spark, up)}</td></tr>`;
+    }).join("");
+
+    const l = F.getLatest();
+    if (l) $("feedUpdated").textContent = (l.live ? "🟢 live ECB reference · " : "🟠 offline sample · ") + new Date(l.ts).toLocaleTimeString();
+    const st = $("feedStatus");
+    st.classList.toggle("off", !(l && l.live));
+    st.innerHTML = `<span class="dot"></span> ${l && l.live ? "Live" : "Offline"}`;
+  }
+
+  $("btnRefreshFeed").addEventListener("click", async () => {
+    toast("Refreshing live rates…");
+    await F.refresh(true);
+    renderFeeds();
+  });
+
+  /* ---------------- analyze ---------------- */
+  let uploadedImg = null;
+
+  const dz = $("dropzone"), fileInput = $("chartFile");
+  dz.addEventListener("click", () => fileInput.click());
+  ["dragover", "dragenter"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add("drag"); }));
+  ["dragleave", "drop"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove("drag"); }));
+  dz.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
+  fileInput.addEventListener("change", () => { if (fileInput.files[0]) loadFile(fileInput.files[0]); });
+
+  function loadFile(f) {
+    if (!f.type.startsWith("image/")) { toast("Please drop an image (PNG/JPG)."); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        uploadedImg = img;
+        const wrap = $("imgPreviewWrap");
+        const cv = $("overlayCanvas");
+        cv.width = Math.min(900, img.width); cv.height = Math.round(cv.width * img.height / img.width);
+        cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+        wrap.style.display = "block";
+        toast("Chart loaded ✓ — add optional details, then hit Analyze.", 2600);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(f);
+  }
+
+  $("btnAnalyze").addEventListener("click", () => {
+    if (!uploadedImg) { toast("Upload a chart image first 📤"); return; }
+    const usage = J.signalUsage();
+    if (usage.remaining <= 0) { toast("Daily signal limit reached (Free plan: 3/day). Journal some trades and come back tomorrow!"); return; }
+
+    const meta = {
+      pair: $("inPair").value.trim(),
+      timeframe: $("inTimeframe").value,
+      currentPrice: parseFloat($("inPrice").value) || null,
+      rangeHigh: parseFloat($("inHigh").value) || null,
+      rangeLow: parseFloat($("inLow").value) || null
+    };
+
+    const btn = $("btnAnalyze");
+    btn.disabled = true; btn.textContent = "🧠 Reading candles…";
+    setTimeout(() => {
+      try {
+        const r = A.analyzeAndAnnotate(uploadedImg, meta, $("overlayCanvas"));
+        if (r.error) { toast(r.error, 5000); return; }
+        J.consumeSignal();
+        J.addSignalRecord({ ts: Date.now(), pair: meta.pair || "chart", timeframe: meta.timeframe, action: r.action, conf: r.confidence, score: r.score });
+        showVerdict(r, meta);
+        renderDashboard();
+      } catch (err) {
+        toast("Analysis failed: " + err.message, 5000);
+      } finally {
+        btn.disabled = false; btn.textContent = "🔍 Analyze chart";
+      }
+    }, 350);
+  });
+
+  function showVerdict(r, meta) {
+    $("analysisEmpty").classList.add("hidden");
+    $("analysisBody").classList.remove("hidden");
+    $("analysisMeta").textContent = `${r.mode === "line" ? "line chart" : "candlestick chart"} · ${r.quality}% data quality${meta.pair ? " · " + meta.pair.toUpperCase() : ""}${meta.timeframe ? " · " + meta.timeframe : ""}`;
+
+    const badge = $("verdictBadge");
+    badge.textContent = r.action;
+    badge.className = "verdict-badge " + r.action;
+
+    $("confNum").textContent = r.confidence + "%";
+    const CIRC = 326.7;
+    const arc = $("confArc");
+    arc.style.strokeDashoffset = CIRC * (1 - r.confidence / 100);
+    arc.style.stroke = r.confidence >= 70 ? "#22c55e" : r.confidence >= 55 ? "#f59e0b" : "#ef4444";
+    arc.style.strokeDashoffset = CIRC - CIRC * r.confidence / 100;
+
+    $("scoreBar").style.left = Math.max(0, Math.min(100, (r.score + 100) / 2)) + "%";
+
+    const p = r.plan;
+    $("tradePlan").innerHTML = `<table class="plan-table">
+      <tr><td>Action</td><td class="val ${r.action === "BUY" ? "tp" : r.action === "SELL" ? "sl" : ""}">${r.action}${meta.pair ? " — " + meta.pair.toUpperCase() : ""}</td></tr>
+      <tr><td>Suggested entry zone</td><td class="val">${p.fmt(p.entry)}${p.canMap ? "" : " (chart-relative)"}</td></tr>
+      <tr><td>Stop loss</td><td class="val sl">${p.fmt(p.stop)}</td></tr>
+      <tr><td>Take profit 1 (partials)</td><td class="val tp">${p.fmt(p.tp1)}</td></tr>
+      <tr><td>Take profit 2 (runner)</td><td class="val tp">${p.fmt(p.tp2)}</td></tr>
+      <tr><td>Risk : Reward (to TP1)</td><td class="val">${p.rr ? "1 : " + p.rr : "—"}</td></tr>
+      <tr><td>RSI(14) / Volatility</td><td class="val">${r.indicators.rsi} · ${(r.indicators.volatility * 100).toFixed(2)}%/bar</td></tr>
+    </table>`;
+
+    $("analysisText").textContent = r.narrative;
+  }
+
+  /* ---------------- chat ---------------- */
+  function pushMsg(text, who) {
+    const win = $("chatWindow");
+    const div = document.createElement("div");
+    div.className = "msg " + who;
+    div.innerHTML = text.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
+    win.appendChild(div);
+    win.scrollTop = win.scrollHeight;
+    return div;
+  }
+
+  function botRespond(q) {
+    const win = $("chatWindow");
+    const typing = document.createElement("div");
+    typing.className = "msg bot";
+    typing.innerHTML = `<span class="typing"><span></span><span></span><span></span></span>`;
+    win.appendChild(typing);
+    win.scrollTop = win.scrollHeight;
+    setTimeout(() => {
+      typing.remove();
+      pushMsg(C.reply(q), "bot");
+    }, 550 + Math.random() * 500);
+  }
+
+  function sendChat() {
+    const inp = $("chatInput");
+    const q = inp.value.trim();
+    if (!q) return;
+    pushMsg(q, "user");
+    inp.value = "";
+    botRespond(q);
+  }
+
+  $("btnSend").addEventListener("click", sendChat);
+  $("chatInput").addEventListener("keydown", e => { if (e.key === "Enter") sendChat(); });
+  $("btnClearChat").addEventListener("click", () => { $("chatWindow").innerHTML = ""; initChat(); });
+
+  function initChat() {
+    pushMsg(`👋 Welcome to **FX Lens Pro**! I'm Lens AI, your forex co-pilot.\n\nI can analyze pairs, convert currencies, size positions, evaluate risk:reward and review your journal. Try a chip below or type anything.`, "bot");
+    const chips = $("chatChips");
+    chips.innerHTML = "";
+    C.SUGGESTIONS.forEach(s => {
+      const b = document.createElement("button");
+      b.className = "chip"; b.textContent = s;
+      b.addEventListener("click", () => { $("chatInput").value = s; sendChat(); });
+      chips.appendChild(b);
+    });
+  }
+
+  /* ---------------- tools ---------------- */
+  function fillPairSelects() {
+    const opts = F.MAJORS.map(m => `<option>${m.pair}</option>`).join("");
+    $("psPair").innerHTML = opts; $("plPair").innerHTML = opts;
+    const cOpts = F.CCY.map(c => `<option>${c}</option>`).join("");
+    $("cvFrom").innerHTML = cOpts; $("cvTo").innerHTML = cOpts;
+    $("cvFrom").value = "USD"; $("cvTo").value = "EUR";
+  }
+
+  $("btnPosSize").addEventListener("click", () => {
+    const r = T.positionSize(
+      parseFloat($("psBalance").value), parseFloat($("psRisk").value),
+      parseFloat($("psEntry").value), parseFloat($("psStop").value), $("psPair").value);
+    $("psOut").innerHTML = r.error ? `<span class="sl">${r.error}</span>` :
+      `Risk amount: <b>$${r.riskAmount.toFixed(2)}</b> · Stop distance: <b>${r.stopPips} pips</b> · Pip value: <b>$${r.pipValUsd.toFixed(2)}/lot</b><br>➡️ Trade <span class="big">${r.lots}</span> lots (${r.units.toLocaleString()} units)${r.note ? `<br><span class="small muted">${r.note}</span>` : ""}`;
+  });
+
+  $("btnPL").addEventListener("click", () => {
+    const r = T.profitLoss($("plPair").value, $("plDir").value.startsWith("BUY") ? "BUY" : "SELL",
+      parseFloat($("plEntry").value), parseFloat($("plExit").value), parseFloat($("plLots").value));
+    $("plOut").innerHTML = r.error ? `<span class="sl">${r.error}</span>` :
+      `Move: <b>${r.pips} pips</b> ➡️ P/L: <span class="big ${r.win ? "tp" : "sl"}">${r.win ? "+" : ""}$${Math.abs(r.pnl).toFixed(2)}</span> ${r.win ? "✅" : "🔻"}`;
+  });
+
+  $("btnRR").addEventListener("click", () => {
+    const r = T.riskReward(parseFloat($("rrEntry").value), parseFloat($("rrStop").value), parseFloat($("rrTp").value));
+    $("rrOut").innerHTML = r.error ? `<span class="sl">${r.error}</span>` :
+      `Risk : Reward = <span class="big">1 : ${r.rr}</span> (${r.dir})<br><span class="small">${r.verdict.txt}</span>`;
+  });
+
+  $("btnConvert").addEventListener("click", () => {
+    const amt = parseFloat($("cvAmount").value);
+    const from = $("cvFrom").value, to = $("cvTo").value;
+    const r = F.convert(amt || 0, from, to);
+    const unit = F.convert(1, from, to);
+    $("cvOut").innerHTML = r == null ? `<span class="sl">Rates not loaded yet.</span>` :
+      `<b>${(amt || 0).toLocaleString()} ${from} = <span class="big">${r.toLocaleString(undefined, { maximumFractionDigits: r < 10 ? 4 : 2 })} ${to}</span></b><br><span class="small muted">1 ${from} = ${unit != null ? unit.toFixed(unit < 10 ? 5 : 3) : "?"} ${to} · ${F.isLive() ? "🟢 live ECB reference" : "🟠 offline sample"}</span>`;
+  });
+
+  function renderSessions() {
+    const now = new Date();
+    $("clockNow").textContent = now.toLocaleTimeString() + " (your local time)";
+    const ss = T.sessionStatus();
+    $("sessionsGrid").innerHTML = ss.map(s => `
+      <div class="session">
+        <h4>${s.name} ${s.isOpen ? `<span class="badge-open">OPEN</span>` : `<span class="badge-closed">${s.weekend ? "WEEKEND" : "CLOSED"}</span>`}</h4>
+        <div class="times">${s.localOpen} – ${s.localClose} ${s.tz}</div>
+        <div class="bar"><div class="bar-fill" style="width:${(s.progress * 100).toFixed(0)}%"></div></div>
+      </div>`).join("");
+  }
+
+  /* ---------------- journal ---------------- */
+  $("btnAddTrade").addEventListener("click", () => {
+    const pair = $("jPair").value.trim().toUpperCase();
+    const entry = parseFloat($("jEntry").value), exit = parseFloat($("jExit").value) || null;
+    const lots = parseFloat($("jLots").value) || 0.01;
+    let pnl = parseFloat($("jPnl").value);
+    if (isNaN(pnl)) {
+      if (entry != null && exit != null) {
+        const std = pair.replace("/", "");
+        const maj = F.MAJORS.find(m => m.pair.replace("/", "") === std) || { pip: 4 };
+        const dir = $("jDir").value;
+        const pip = Math.pow(10, -maj.pip);
+        const quote = std.slice(3);
+        let pv = 100000 * (quote === "JPY" ? 0.01 : pip) * lots;
+        const l = F.getLatest();
+        if (l && quote !== "USD" && l.rates[quote]) pv = pv / l.rates[quote];
+        pnl = (dir === "BUY" ? exit - entry : entry - exit) / pip * pv;
+      } else pnl = null;
+    }
+    if (!pair || entry == null) { toast("Pair and entry price are required."); return; }
+    J.addTrade({ pair: pair.includes("/") ? pair : pair.slice(0, 3) + "/" + pair.slice(3), dir: $("jDir").value, entry, exit, lots, pnl, notes: $("jNotes").value.trim() });
+    ["jPair", "jEntry", "jExit", "jPnl", "jNotes"].forEach(id => $(id).value = "");
+    renderJournal(); renderDashboard();
+    toast("Trade logged ✓");
+  });
+
+  $("btnClearJournal").addEventListener("click", () => {
+    if (confirm("Delete all journal entries?")) { J.clear(); renderJournal(); renderDashboard(); }
+  });
+
+  function renderJournal() {
+    const trades = J.load();
+    const s = J.stats(trades);
+    $("journalStats").innerHTML = `
+      <div class="mini"><div class="k">Win rate</div><div class="v">${s.winRate != null ? s.winRate + "%" : "—"}</div></div>
+      <div class="mini"><div class="k">Net P/L</div><div class="v ${s.pl >= 0 ? "res-win" : "res-loss"}">${fmtMoney(s.pl)}</div></div>
+      <div class="mini"><div class="k">Profit factor</div><div class="v">${s.profitFactor == null ? "—" : s.profitFactor === Infinity ? "∞" : s.profitFactor}</div></div>
+      <div class="mini"><div class="k">Trades (open)</div><div class="v">${s.total} (${s.open})</div></div>`;
+    $("journalTable").querySelector("tbody").innerHTML = trades.length ? trades.map(t => {
+      const res = t.pnl == null ? `<span class="res-open">OPEN</span>` : t.pnl >= 0 ? `<span class="res-win">WIN</span>` : `<span class="res-loss">LOSS</span>`;
+      return `<tr><td class="muted small">${new Date(t.date).toLocaleDateString()}</td><td><b>${t.pair}</b></td><td>${t.dir}</td><td>${t.entry}</td><td>${t.exit != null ? t.exit : "—"}</td><td>${t.lots}</td><td class="${t.pnl == null ? "" : t.pnl >= 0 ? "res-win" : "res-loss"}">${t.pnl == null ? "—" : fmtMoney(t.pnl)}</td><td>${res}</td><td><button class="del-btn" data-del="${t.id}" title="delete">✕</button></td></tr>`;
+    }).join("") : `<tr><td colspan="9" class="muted" style="text-align:center;padding:20px">No trades yet — log your first trade above. Journaling is what separates gamblers from traders.</td></tr>`;
+    document.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => { J.removeTrade(Number(b.dataset.del)); renderJournal(); renderDashboard(); }));
+  }
+
+  /* ---------------- boot ---------------- */
+  async function boot() {
+    fillPairSelects();
+    initChat();
+    renderSessions();
+    renderDashboard();
+    await F.refresh();
+    renderDashboard();
+    if (currentView === "feeds") renderFeeds();
+    setInterval(() => { F.refresh().then(() => { if (currentView === "feeds") renderFeeds(); else renderSnapshot(); }); }, 60 * 1000);
+    setInterval(renderSessions, 30 * 1000);
+  }
+
+  boot();
+})();

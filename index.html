@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FX Lens Pro — AI Forex Chart Analysis & Live Signals</title>
+<meta name="description" content="Upload a forex chart and get AI-powered BUY/SELL/HOLD recommendations with confidence levels, live rates, trading tools and an interactive assistant.">
+<link rel="stylesheet" href="css/styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-logo">FX</div>
+      <div>
+        <div class="brand-name">FX Lens <span class="pro">Pro</span></div>
+        <div class="brand-tag">See the market clearly</div>
+      </div>
+    </div>
+    <nav class="nav" id="nav">
+      <a class="nav-link active" data-view="dashboard"><span>📊</span> Dashboard</a>
+      <a class="nav-link" data-view="analyze"><span>🤖</span> AI Chart Analysis</a>
+      <a class="nav-link" data-view="feeds"><span>📡</span> Live Feeds</a>
+      <a class="nav-link" data-view="chat"><span>💬</span> AI Assistant</a>
+      <a class="nav-link" data-view="tools"><span>🧰</span> Trading Tools</a>
+      <a class="nav-link" data-view="journal"><span>📓</span> Trading Journal</a>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="plan-card">
+        <div class="plan-title">Free Plan</div>
+        <div class="plan-sub" id="planUsage">Signals today: 0 / 3</div>
+        <div class="plan-bar"><div class="plan-bar-fill" id="planBar" style="width:0%"></div></div>
+      </div>
+      <div class="disclaimer">Educational tool — not financial advice.</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="burger" id="burger">☰</button>
+      <div class="topbar-title">
+        <h1 id="viewTitle">Dashboard</h1>
+        <p id="viewSubtitle">Your trading command center</p>
+      </div>
+      <div class="topbar-right">
+        <div class="search-wrap">
+          <input id="globalSearch" type="text" placeholder="Search pairs, tools, actions…  (e.g. EURUSD)" autocomplete="off">
+          <div class="search-results" id="searchResults"></div>
+        </div>
+        <div class="feed-dot" id="feedStatus" title="Live feed status"><span class="dot"></span> Live</div>
+        <div class="user-chip"><div class="avatar">TR</div><div><div class="u-name">Trader</div><div class="u-plan">Free</div></div></div>
+      </div>
+    </header>
+
+    <section class="view" id="view-dashboard">
+      <div class="grid grid-4">
+        <div class="card stat"><div class="stat-label">Total Signals</div><div class="stat-value" id="statSignals">0</div><div class="stat-sub">since first use</div></div>
+        <div class="card stat"><div class="stat-label">Win Rate</div><div class="stat-value" id="statWinRate">—</div><div class="stat-sub" id="statWinSub">no decided trades yet</div></div>
+        <div class="card stat"><div class="stat-label">Recorded P/L</div><div class="stat-value" id="statPL">$0.00</div><div class="stat-sub">from your journal</div></div>
+        <div class="card stat"><div class="stat-label">Active Trades</div><div class="stat-value" id="statActive">0</div><div class="stat-sub">open positions</div></div>
+      </div>
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="card-head"><h3>Latest AI Signals</h3><button class="btn btn-sm" data-goto="analyze">New analysis</button></div>
+          <div id="recentSignals" class="empty-note">No signals yet — upload a chart in <b>AI Chart Analysis</b> to get your first BUY/SELL call with confidence.</div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Market Snapshot</h3><span class="muted" id="snapUpdated">—</span></div>
+          <div class="table-wrap"><table class="table" id="snapshotTable"><thead><tr><th>Pair</th><th>Rate</th><th>30d trend</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Quick Actions</h3></div>
+        <div class="quick-actions">
+          <button class="qa" data-goto="analyze">📤 Upload chart for analysis</button>
+          <button class="qa" data-goto="feeds">📡 View live rates</button>
+          <button class="qa" data-goto="chat">💬 Ask the AI assistant</button>
+          <button class="qa" data-goto="tools">🧰 Position size calculator</button>
+          <button class="qa" data-goto="journal">📓 Log a trade</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="view hidden" id="view-analyze">
+      <div class="grid grid-2 analyze-grid">
+        <div class="card">
+          <div class="card-head"><h3>1 · Upload your chart</h3></div>
+          <div class="dropzone" id="dropzone">
+            <input type="file" id="chartFile" accept="image/*" hidden>
+            <div class="dz-icon">📤</div>
+            <div class="dz-title">Drop a forex chart image here</div>
+            <div class="dz-sub">or click to browse — PNG / JPG screenshots from MT4, MT5, TradingView…</div>
+          </div>
+          <div class="img-preview" id="imgPreviewWrap"><canvas id="overlayCanvas"></canvas></div>
+          <div class="form-grid">
+            <label>Pair<input id="inPair" type="text" placeholder="EURUSD (optional)"></label>
+            <label>Timeframe
+              <select id="inTimeframe">
+                <option value="">Auto / unknown</option>
+                <option>M1</option><option>M5</option><option>M15</option><option>M30</option>
+                <option>H1</option><option>H4</option><option selected>D1</option><option>W1</option>
+              </select>
+            </label>
+            <label>Current price<input id="inPrice" type="number" step="any" placeholder="e.g. 1.0850 (optional)"></label>
+            <label>Chart high<input id="inHigh" type="number" step="any" placeholder="highest price visible"></label>
+            <label>Chart low<input id="inLow" type="number" step="any" placeholder="lowest price visible"></label>
+          </div>
+          <button class="btn btn-primary btn-block" id="btnAnalyze">🔍 Analyze chart</button>
+          <div class="muted small" style="margin-top:8px">Optional fields map pixel levels to real prices — the more you give, the sharper the levels.</div>
+        </div>
+        <div class="card" id="analysisResult">
+          <div class="card-head"><h3>2 · Expert verdict</h3><span class="muted small" id="analysisMeta"></span></div>
+          <div class="empty-note" id="analysisEmpty">Your AI verdict will appear here: direction, entry / stop / targets, key levels and a confidence score.</div>
+          <div id="analysisBody" class="hidden">
+            <div class="verdict-row">
+              <div class="verdict-badge" id="verdictBadge">BUY</div>
+              <div class="confidence-box">
+                <div class="conf-label">Confidence</div>
+                <div class="conf-ring-wrap"><svg viewBox="0 0 120 120" class="conf-ring"><circle cx="60" cy="60" r="52" class="ring-bg"/><circle cx="60" cy="60" r="52" class="ring-fg" id="confArc"/></svg><div class="conf-num" id="confNum">0%</div></div>
+              </div>
+            </div>
+            <div class="score-bar-wrap"><div class="score-bar" id="scoreBar"></div><span class="small muted">bearish ⟵ signal score ⟶ bullish</span></div>
+            <div id="tradePlan"></div>
+            <div id="analysisText" class="analysis-text"></div>
+            <div class="risk-note">⚠️ This is algorithmic pattern analysis for education. Always confirm with your own strategy, manage risk (≤2% per trade), and never risk money you cannot afford to lose.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view hidden" id="view-feeds">
+      <div class="card">
+        <div class="card-head">
+          <h3>Live Major Pairs</h3>
+          <div class="head-actions"><span class="muted small" id="feedUpdated">—</span><button class="btn btn-sm" id="btnRefreshFeed">↻ Refresh</button></div>
+        </div>
+        <div class="pair-grid" id="pairGrid"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Full Rate Board</h3><span class="muted small">cross rates computed from live base feeds</span></div>
+        <div class="table-wrap"><table class="table" id="rateBoard"><thead><tr><th>Pair</th><th>Rate</th><th>30d change</th><th>30d chart</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </section>
+
+    <section class="view hidden" id="view-chat">
+      <div class="card chat-card">
+        <div class="card-head"><h3>💬 Lens AI — your forex assistant</h3><button class="btn btn-sm" id="btnClearChat">Clear</button></div>
+        <div class="chat-window" id="chatWindow"></div>
+        <div class="chips" id="chatChips"></div>
+        <div class="chat-input-row">
+          <input id="chatInput" type="text" placeholder="Ask me anything… e.g. “analyze GBPUSD”, “convert 500 usd to eur”, “position size”">
+          <button class="btn btn-primary" id="btnSend">Send</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="view hidden" id="view-tools">
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="card-head"><h3>Position Size Calculator</h3></div>
+          <div class="form-grid">
+            <label>Account balance ($)<input id="psBalance" type="number" value="10000"></label>
+            <label>Risk per trade (%)<input id="psRisk" type="number" value="1" step="0.1"></label>
+            <label>Entry price<input id="psEntry" type="number" step="any" value="1.0850"></label>
+            <label>Stop loss<input id="psStop" type="number" step="any" value="1.0800"></label>
+          </div>
+          <label class="full">Pair<select id="psPair"></select></label>
+          <button class="btn btn-primary btn-block" id="btnPosSize">Calculate</button>
+          <div class="tool-out" id="psOut"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Pip Value & P/L Calculator</h3></div>
+          <div class="form-grid">
+            <label>Pair<select id="plPair"></select></label>
+            <label>Direction<select id="plDir"><option>BUY (long)</option><option>SELL (short)</option></select></label>
+            <label>Entry<input id="plEntry" type="number" step="any" value="1.0850"></label>
+            <label>Exit<input id="plExit" type="number" step="any" value="1.0900"></label>
+            <label>Lot size<input id="plLots" type="number" step="0.01" value="0.10"></label>
+          </div>
+          <button class="btn btn-primary btn-block" id="btnPL">Calculate P/L</button>
+          <div class="tool-out" id="plOut"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Risk : Reward Calculator</h3></div>
+          <div class="form-grid">
+            <label>Entry<input id="rrEntry" type="number" step="any" value="1.0850"></label>
+            <label>Stop loss<input id="rrStop" type="number" step="any" value="1.0800"></label>
+            <label>Take profit<input id="rrTp" type="number" step="any" value="1.0950"></label>
+          </div>
+          <button class="btn btn-primary btn-block" id="btnRR">Evaluate</button>
+          <div class="tool-out" id="rrOut"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Currency Converter</h3></div>
+          <div class="form-grid">
+            <label>Amount<input id="cvAmount" type="number" value="1000"></label>
+            <label>From<select id="cvFrom"></select></label>
+            <label>To<select id="cvTo"></select></label>
+          </div>
+          <button class="btn btn-primary btn-block" id="btnConvert">Convert</button>
+          <div class="tool-out" id="cvOut"></div>
+        </div>
+        <div class="card full-w">
+          <div class="card-head"><h3>Market Sessions <span class="muted small" id="clockNow"></span></h3></div>
+          <div class="sessions" id="sessionsGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view hidden" id="view-journal">
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="card-head"><h3>Log a trade</h3></div>
+          <div class="form-grid">
+            <label>Pair<input id="jPair" type="text" placeholder="EURUSD"></label>
+            <label>Direction<select id="jDir"><option>BUY</option><option>SELL</option></select></label>
+            <label>Entry<input id="jEntry" type="number" step="any"></label>
+            <label>Exit (blank if open)<input id="jExit" type="number" step="any"></label>
+            <label>Lot size<input id="jLots" type="number" step="0.01" value="0.10"></label>
+            <label>P/L $ (blank = auto)<input id="jPnl" type="number" step="any"></label>
+          </div>
+          <label class="full">Notes<input id="jNotes" type="text" placeholder="setup, emotions, lessons…"></label>
+          <button class="btn btn-primary btn-block" id="btnAddTrade">➕ Add trade</button>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Journal stats</h3></div>
+          <div class="stats-mini" id="journalStats"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Trade history</h3><button class="btn btn-sm" id="btnClearJournal">Clear all</button></div>
+        <div class="table-wrap"><table class="table" id="journalTable"><thead><tr><th>Date</th><th>Pair</th><th>Dir</th><th>Entry</th><th>Exit</th><th>Lots</th><th>P/L</th><th>Result</th><th></th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </section>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="js/analyzer.js"></script>
+<script src="js/feeds.js"></script>
+<script src="js/tools.js"></script>
+<script src="js/journal.js"></script>
+<script src="js/chat.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
