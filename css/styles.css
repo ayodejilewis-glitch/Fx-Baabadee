@@ -58,7 +58,7 @@ body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;back
 .grid-4{grid-template-columns:repeat(4,1fr)}
 .grid-2{grid-template-columns:1fr 1fr}
 .grid-2 .full-w{grid-column:1/-1}
-.analyze-grid{align-items:start}
+.analyze-grid{align-items:start}.analyze-grid>#analysisResult{order:-1}
 @media(max-width:1100px){.grid-4{grid-template-columns:1fr 1fr}.grid-2{grid-template-columns:1fr}}
 @media(max-width:860px){
   .sidebar{position:fixed;left:-260px;z-index:50;transition:.25s}

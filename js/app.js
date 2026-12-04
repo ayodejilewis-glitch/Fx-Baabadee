@@ -237,7 +237,7 @@
         cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
         wrap.style.display = "block";
         toast("Chart loaded ✓ — scanning automatically…", 2600);
-        setTimeout(() => { runAnalysis(); try { $("analysisBody").scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {} }, 400);
+        setTimeout(() => { runAnalysis(); try { $("analysisResult").scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {} }, 400);
       };
       img.src = reader.result;
     };
@@ -363,7 +363,7 @@
     const p = r.plan;
     const rr1 = p.rr ? Math.round(p.rr * 10) / 10 : null;
     const note = (a, b) => { const n = pipNote(a, b, meta); return n && rr1 ? `${n} (1:${rr1} RRR)` : n; };
-    const rel = p.canMap ? "" : p.anchored ? " (live-anchored)" : " (chart-relative)";
+    const rel = p.anchored ? " (live-anchored)" : p.canMap ? " (from chart high/low)" : " (chart-relative)";
 
     if (r.action === "HOLD") {
       $("rrChip").textContent = "R:R —";
@@ -374,12 +374,23 @@
         <div class="level level-neutral"><span class="level-k">Additional take profit — TP2 (runner)</span><b class="level-v">—</b><i class="level-note">set once a BUY / SELL signal confirms</i></div>`;
     } else {
       $("rrChip").textContent = "R:R " + (rr1 ? rr1 + ":1" : "—");
-      if (p.anchored) {
+      const real = p.anchored || p.canMap;
+      if (real) {
+        const stopP = pipNote(p.entry, p.stop, meta);
+        const tp1P = pipNote(p.entry, p.tp1, meta);
+        const tp2P = pipNote(p.entry, p.tp2, meta);
+        const pipBit = (t) => t ? " · " + esc(t) : "";
+        const entryK = p.anchored
+          ? `Entry price · ${esc((meta.pair || meta.assumedPairKey || "").toUpperCase())}${meta.detectedPair ? " (detected from chart)" : meta.assumedPairKey ? " (assumed)" : ""}`
+          : "Entry price";
+        const stopNote = `${note(p.entry, p.stop)} · ${p.anchored ? "beyond chart's recent swing " + (r.action === "BUY" ? "low" : "high") : "beyond the chart's visible extreme"}`;
+        const tp1Note = `${note(p.entry, p.tp1)} · ${p.anchored ? "from chart's measured range" : "projected from your chart high / low"}`;
+        const tp2Note = `${tp2P ? tp2P + " · " : ""}runner target`;
         $("levelsGrid").innerHTML = `
-        <div class="level level-entry"><span class="level-k">Entry price · ${esc((meta.pair || meta.assumedPairKey || "").toUpperCase())}${meta.detectedPair ? " (detected from chart)" : meta.assumedPairKey ? " (assumed)" : ""}</span><b class="level-v">${p.fmt(p.entry)}${rel}</b></div>
-        <div class="level level-stop"><span class="level-k">Stop loss</span><b class="level-v">${p.fmt(p.stop)}</b><i class="level-note">${esc(note(p.entry, p.stop))} · beyond chart's recent swing ${r.action === "BUY" ? "low" : "high"}</i></div>
-        <div class="level level-tp"><span class="level-k">Take profit 1 (partials)</span><b class="level-v">${p.fmt(p.tp1)}</b><i class="level-note">${esc(note(p.entry, p.tp1))} · from chart's measured range</i></div>
-        <div class="level level-tp"><span class="level-k">Additional take profit — TP2 (runner)</span><b class="level-v">${p.fmt(p.tp2)}</b><i class="level-note">${esc(note(p.entry, p.tp2))} · runner target</i></div>`;
+        <div class="level level-entry"><span class="level-k">${entryK}</span><b class="level-v">${p.fmt(p.entry)}${rel}</b></div>
+        <div class="level level-stop"><span class="level-k">Stop loss</span><b class="level-v">${p.fmt(p.stop)}${pipBit(stopP)}</b><i class="level-note">${esc(stopNote)}</i></div>
+        <div class="level level-tp"><span class="level-k">Take profit 1 (partials)</span><b class="level-v">${p.fmt(p.tp1)}${pipBit(tp1P)}</b><i class="level-note">${esc(tp1Note)}</i></div>
+        <div class="level level-tp"><span class="level-k">Additional take profit — TP2 (runner)</span><b class="level-v">${p.fmt(p.tp2)}${pipBit(tp2P)}</b><i class="level-note">${esc(tp2Note)}</i></div>`;
       } else {
         const tip = "type the pair above (e.g. EURUSD) to convert to live prices";
         $("levelsGrid").innerHTML = `
