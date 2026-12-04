@@ -101,6 +101,14 @@ test("buildTradePlan anchors real prices to live rate when chart range absent", 
   assert.ok(hold.anchored === false || hold.entry != null);
 });
 
+test("HOLD plan with anchor exposes entry reference; narrative honors assumed pair", () => {
+  const ind = A.computeIndicators(synthSeries("up"));
+  const hold = A.buildTradePlan("HOLD", ind, { currentPrice: 1.0856 });
+  assert.equal(hold.entry, 1.0856);
+  const n = A.buildNarrative("HOLD", ind, hold, { assumedPairKey: "EURUSD", timeframe: "1h" }, 42);
+  assert.ok(n.includes("EURUSD"), n.slice(0, 90));
+});
+
 test("signal log supports per-item removal and clearing", () => {
   const store = {};
   const fakeLS = {

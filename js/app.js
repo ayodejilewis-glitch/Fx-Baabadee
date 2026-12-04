@@ -255,14 +255,30 @@
       rangeHigh: parseFloat($("inHigh").value) || null,
       rangeLow: parseFloat($("inLow").value) || null
     };
-    if (meta.currentPrice == null && meta.pair) {
-      const key = meta.pair.toUpperCase().replace("/", "");
-      const major = (F.MAJORS || []).find(m => m.pair === key || m.pair.replace("/", "") === key);
-      const q = major ? F.getPair(major) : null;
-      if (q && q.rate) {
-        meta.currentPrice = q.rate;
-        meta.priceDecimals = F.pipSize(key);
-        meta.liveAnchored = true;
+    if (meta.currentPrice == null) {
+      const supported = key => (F.MAJORS || []).some(m => m.pair === key || m.pair.replace("/", "") === key);
+      let pairKey = meta.pair ? meta.pair.toUpperCase().replace("/", "") : null;
+      let assumed = false;
+      if (pairKey && supported(pairKey)) {
+        try { localStorage.setItem("fxlens_last_pair", pairKey); } catch (e) {}
+      } else if (!pairKey) {
+        try { pairKey = localStorage.getItem("fxlens_last_pair") || "EURUSD"; } catch (e) { pairKey = "EURUSD"; }
+        assumed = true;
+      } else {
+        pairKey = null;
+      }
+      if (pairKey) {
+        const major = (F.MAJORS || []).find(m => m.pair === pairKey || m.pair.replace("/", "") === pairKey);
+        const q = major ? F.getPair(major) : null;
+        if (q && q.rate) {
+          meta.currentPrice = q.rate;
+          meta.priceDecimals = F.pipSize(pairKey);
+          meta.liveAnchored = true;
+          if (assumed) {
+            meta.assumedPairKey = pairKey;
+            toast("No pair typed — using " + pairKey + " (last used). Type your pair for exact prices.", 6000);
+          }
+        }
       }
     }
 
@@ -329,7 +345,7 @@
       $("rrChip").textContent = "R:R " + (rr1 ? rr1 + ":1" : "—");
       if (p.anchored) {
         $("levelsGrid").innerHTML = `
-        <div class="level level-entry"><span class="level-k">Entry price · ${esc(meta.pair.toUpperCase())}</span><b class="level-v">${p.fmt(p.entry)}${rel}</b></div>
+        <div class="level level-entry"><span class="level-k">Entry price · ${esc((meta.pair || meta.assumedPairKey || "").toUpperCase())}${meta.assumedPairKey ? " (assumed)" : ""}</span><b class="level-v">${p.fmt(p.entry)}${rel}</b></div>
         <div class="level level-stop"><span class="level-k">Stop loss</span><b class="level-v">${p.fmt(p.stop)}</b><i class="level-note">${esc(note(p.entry, p.stop))} · beyond chart's recent swing ${r.action === "BUY" ? "low" : "high"}</i></div>
         <div class="level level-tp"><span class="level-k">Take profit 1 (partials)</span><b class="level-v">${p.fmt(p.tp1)}</b><i class="level-note">${esc(note(p.entry, p.tp1))} · from chart's measured range</i></div>
         <div class="level level-tp"><span class="level-k">Additional take profit — TP2 (runner)</span><b class="level-v">${p.fmt(p.tp2)}</b><i class="level-note">${esc(note(p.entry, p.tp2))} · runner target</i></div>`;

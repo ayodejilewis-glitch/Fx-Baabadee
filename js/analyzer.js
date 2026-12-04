@@ -306,6 +306,8 @@
       stop = long ? anchor - risk : anchor + risk;
       tp1 = long ? anchor + rew : anchor - rew;
       tp2 = long ? anchor + rew2 : anchor - rew2;
+    } else if (anchor != null) {
+      entry = anchor;
     }
     let rr = null;
     if (entry != null && stop != null && tp1 != null) {
@@ -322,7 +324,7 @@
   /* ---------------- narrative ---------------- */
 
   function buildNarrative(action, ind, plan, meta, conf) {
-    const pair = (meta && meta.pair) ? meta.pair.toUpperCase() : "this pair";
+    const pair = (meta && meta.pair) ? meta.pair.toUpperCase() : (meta && meta.assumedPairKey) ? meta.assumedPairKey : "this pair";
     const tf = (meta && meta.timeframe) ? meta.timeframe : "unknown";
     const rsiTxt = ind.rsi > 70 ? "overbought" : ind.rsi < 30 ? "oversold" : ind.rsi > 55 ? "bullish momentum" : ind.rsi < 45 ? "bearish momentum" : "neutral momentum";
     const lines = [];
