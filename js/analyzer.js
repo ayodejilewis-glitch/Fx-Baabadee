@@ -372,10 +372,21 @@
 
     const ind = computeIndicators(ex.points);
     const { total, parts } = scoreSignal(ind);
-    const { action, tone } = decideSignal(total);
+    let { action, tone } = decideSignal(total);
+
+    // cross-window agreement: a directional call requires the recent half-window to agree;
+    // when the full window and the recent window push in opposite directions, stand aside.
+    const halfPts = ex.points.slice(-Math.max(12, Math.round(ex.points.length * 0.5)));
+    const halfTotal = scoreSignal(computeIndicators(halfPts)).total;
+    const conflicted = action !== "HOLD" && Math.abs(halfTotal) >= 8 && Math.sign(halfTotal) !== Math.sign(total);
+    if (conflicted) { action = "HOLD"; tone = "neutral"; }
+
     const conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, action);
     const plan = buildTradePlan(action, ind, meta);
-    const narrative = buildNarrative(action, ind, plan, meta, conf);
+    let narrative = buildNarrative(action, ind, plan, meta, conf);
+    if (conflicted) {
+      narrative += `\n\n⚖️ SIGNAL AGREEMENT — Your chart reads differently on the two horizons: the full-window score is ${total > 0 ? "+" : ""}${total} while the most recent half-window reads ${halfTotal > 0 ? "+" : ""}${halfTotal}. When the two horizons disagree this sharply, the honest verdict is no trade until one side confirms — direction calls issued on conflicted charts are coin flips dressed up as analysis.`;
+    }
 
     return {
       action, tone, score: total, parts, confidence: conf,

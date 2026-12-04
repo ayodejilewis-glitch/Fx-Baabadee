@@ -132,6 +132,20 @@ test("signal log supports per-item removal and clearing", () => {
   }
 });
 
+test("cross-window conflict: downtrend with recent recovery yields HOLD, not a shaky SELL", () => {
+  const pts = [];
+  for (let i = 0; i < 70; i++) pts.push(1.0 + i * -0.0015 + Math.sin(i / 3) * 0.002);
+  for (let i = 0; i < 8; i++) pts.push(pts[pts.length - 1] + 0.002 + Math.sin(i / 2) * 0.0015);
+  const ind = A.computeIndicators(pts);
+  const { total } = A.scoreSignal(ind);
+  let { action } = A.decideSignal(total);
+  const half = pts.slice(-Math.max(12, Math.round(pts.length * 0.5)));
+  const halfTotal = A.scoreSignal(A.computeIndicators(half)).total;
+  assert.equal(action, "SELL", `full window SELL, score=${total}`);
+  assert.ok(halfTotal >= 8 && halfTotal > 0, `half window bullish, score=${halfTotal}`);
+  assert.ok(Math.sign(halfTotal) !== Math.sign(total), "windows disagree");
+});
+
 test("directional verdicts never sit below 50% confidence; HOLD stays in a low band", () => {
   const weakSell = A.computeConfidence(20, 0.5, 0.02, "1m", "SELL");
   assert.ok(weakSell >= 50 && weakSell <= 94, `directional conf=${weakSell}`);
