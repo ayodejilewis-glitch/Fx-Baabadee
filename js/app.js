@@ -233,7 +233,8 @@
         cv.width = Math.min(900, img.width); cv.height = Math.round(cv.width * img.height / img.width);
         cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
         wrap.style.display = "block";
-        toast("Chart loaded ✓ — add optional details, then hit Analyze.", 2600);
+        toast("Chart loaded ✓ — scanning automatically…", 2600);
+        setTimeout(() => { runAnalysis(); try { $("analysisBody").scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {} }, 400);
       };
       img.src = reader.result;
     };
@@ -246,7 +247,9 @@
   }
   $("inTimeframe").addEventListener("change", updateTfHint);
 
-  $("btnAnalyze").addEventListener("click", () => {
+  $("btnAnalyze").addEventListener("click", () => runAnalysis());
+
+  function runAnalysis() {
     if (!uploadedImg) { toast("Upload a chart image first 📤"); return; }
     const meta = {
       pair: $("inPair").value.trim(),
@@ -295,10 +298,10 @@
       } catch (err) {
         toast("Analysis failed: " + err.message, 5000);
       } finally {
-        btn.disabled = false; btn.textContent = "🔍 Analyze chart";
+        btn.disabled = false; btn.textContent = "🔍 Re-analyze chart";
       }
     }, 350);
-  });
+  }
 
   function pipNote(from, to, meta) {
     if (!meta || !meta.pair || from == null || to == null) return "";
