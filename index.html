@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Imperium-FX — AI Forex Chart Analysis & Live Signals</title>
 <meta name="description" content="Upload a forex chart and get AI-powered BUY/SELL/HOLD recommendations with confidence levels, live rates, trading tools and an interactive assistant.">
-<link rel="stylesheet" href="css/styles.css?v=19">
+<link rel="stylesheet" href="css/styles.css?v=20">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
 </head>
 <body>
@@ -57,6 +57,16 @@
     </header>
 
     <section class="view" id="view-dashboard">
+      <div class="card">
+        <div class="card-head"><h3>Quick Actions</h3></div>
+        <div class="quick-actions">
+          <button class="qa" data-goto="analyze">📤 Upload chart for analysis</button>
+          <button class="qa" data-goto="feeds">📡 View live rates</button>
+          <button class="qa" data-goto="chat">💬 Ask the AI assistant</button>
+          <button class="qa" data-goto="tools">🧰 Position size calculator</button>
+          <button class="qa" data-goto="journal">📓 Log a trade</button>
+        </div>
+      </div>
       <div class="grid grid-4">
         <div class="card stat"><div class="stat-label">Total Signals</div><div class="stat-value" id="statSignals">0</div><div class="stat-sub">since first use</div></div>
         <div class="card stat"><div class="stat-label">Win Rate</div><div class="stat-value" id="statWinRate">—</div><div class="stat-sub" id="statWinSub">no decided trades yet</div></div>
@@ -71,16 +81,6 @@
         <div class="card">
           <div class="card-head"><h3>Market Snapshot</h3><span class="muted" id="snapUpdated">—</span></div>
           <div class="table-wrap"><table class="table" id="snapshotTable"><thead><tr><th>Pair</th><th>Rate</th><th id="trendHeader">30d trend</th></tr></thead><tbody></tbody></table></div>
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h3>Quick Actions</h3></div>
-        <div class="quick-actions">
-          <button class="qa" data-goto="analyze">📤 Upload chart for analysis</button>
-          <button class="qa" data-goto="feeds">📡 View live rates</button>
-          <button class="qa" data-goto="chat">💬 Ask the AI assistant</button>
-          <button class="qa" data-goto="tools">🧰 Position size calculator</button>
-          <button class="qa" data-goto="journal">📓 Log a trade</button>
         </div>
       </div>
     </section>
@@ -278,13 +278,13 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="js/analyzer.js?v=19"></script>
-<script src="js/feeds.js?v=19"></script>
-<script src="js/tools.js?v=19"></script>
-<script src="js/journal.js?v=19"></script>
-<script src="js/calendar.js?v=19"></script>
-<script src="js/chat.js?v=19"></script>
-<script src="js/vision.js?v=19"></script>
-<script src="js/app.js?v=19"></script>
+<script src="js/analyzer.js?v=20"></script>
+<script src="js/feeds.js?v=20"></script>
+<script src="js/tools.js?v=20"></script>
+<script src="js/journal.js?v=20"></script>
+<script src="js/calendar.js?v=20"></script>
+<script src="js/chat.js?v=20"></script>
+<script src="js/vision.js?v=20"></script>
+<script src="js/app.js?v=20"></script>
 </body>
 </html>

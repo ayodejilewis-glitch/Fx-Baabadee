@@ -310,7 +310,7 @@
         const r = A.analyzeAndAnnotate(uploadedImg, meta, $("overlayCanvas"));
         if (r.error) { toast(r.error, 5000); return; }
         J.consumeSignal();
-        J.addSignalRecord({ ts: Date.now(), pair: meta.pair || "chart", timeframe: meta.timeframe, action: r.action, conf: r.confidence, score: r.score });
+        J.addSignalRecord({ ts: Date.now(), pair: meta.pair || meta.assumedPairKey || "chart", timeframe: meta.timeframe, action: r.action, conf: r.confidence, score: r.score });
         showVerdict(r, meta);
         renderDashboard();
       } catch (err) {
@@ -322,8 +322,10 @@
   }
 
   function pipNote(from, to, meta) {
-    if (!meta || !meta.pair || from == null || to == null) return "";
-    const dec = F.pipSize(meta.pair.toUpperCase().replace("/", ""));
+    if (!meta || from == null || to == null) return "";
+    const pk = meta.pair || meta.assumedPairKey;
+    if (!pk) return "";
+    const dec = F.pipSize(pk.toUpperCase().replace("/", ""));
     const pips = Math.round(Math.abs(from - to) / Math.pow(10, -dec));
     return pips + " pips";
   }
@@ -331,7 +333,7 @@
   function showVerdict(r, meta) {
     $("analysisEmpty").classList.add("hidden");
     $("analysisBody").classList.remove("hidden");
-    $("analysisMeta").textContent = `${r.mode === "line" ? "line chart" : "candlestick chart"} · ${r.quality}% data quality${meta.pair ? " · " + meta.pair.toUpperCase() : ""}${meta.timeframe ? " · " + meta.timeframe : ""}`;
+    $("analysisMeta").textContent = `${r.mode === "line" ? "line chart" : "candlestick chart"} · ${r.quality}% data quality${(meta.pair || meta.assumedPairKey) ? " · " + (meta.pair || meta.assumedPairKey).toUpperCase() : ""}${meta.timeframe ? " · " + meta.timeframe : ""}`;
 
     const badge = $("verdictBadge");
     badge.textContent = r.action;
