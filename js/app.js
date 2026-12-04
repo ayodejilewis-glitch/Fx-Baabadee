@@ -3,7 +3,7 @@
   "use strict";
 
   const $ = id => document.getElementById(id);
-  const A = window.FXLensAnalyzer, F = window.FXLensFeeds, T = window.FXLensTools, J = window.FXLensJournal, C = window.FXLensChat;
+  const A = window.FXLensAnalyzer, F = window.FXLensFeeds, T = window.FXLensTools, J = window.FXLensJournal, C = window.FXLensChat, V = window.FXLensVision;
 
   const TITLES = {
     dashboard: ["Dashboard", "Your trading command center"],
@@ -265,8 +265,15 @@
       if (pairKey && supported(pairKey)) {
         try { localStorage.setItem("fxlens_last_pair", pairKey); } catch (e) {}
       } else if (!pairKey) {
-        try { pairKey = localStorage.getItem("fxlens_last_pair") || "EURUSD"; } catch (e) { pairKey = "EURUSD"; }
-        assumed = true;
+        const det = (V && uploadedImg) ? V.detectPair(uploadedImg) : null;
+        if (det && det.pair) {
+          pairKey = det.pair;
+          meta.detectedPair = true;
+          toast("Detected " + det.pair + " from the chart image ✓ (" + Math.round(det.score * 100) + "% match)", 4200);
+        } else {
+          try { pairKey = localStorage.getItem("fxlens_last_pair") || "EURUSD"; } catch (e) { pairKey = "EURUSD"; }
+          assumed = true;
+        }
       } else {
         pairKey = null;
       }
@@ -280,6 +287,9 @@
           if (assumed) {
             meta.assumedPairKey = pairKey;
             toast("No pair typed — using " + pairKey + " (last used). Type your pair for exact prices.", 6000);
+          } else if (meta.detectedPair) {
+            meta.assumedPairKey = pairKey;
+            try { localStorage.setItem("fxlens_last_pair", pairKey); } catch (e) {}
           }
         }
       }
@@ -348,7 +358,7 @@
       $("rrChip").textContent = "R:R " + (rr1 ? rr1 + ":1" : "—");
       if (p.anchored) {
         $("levelsGrid").innerHTML = `
-        <div class="level level-entry"><span class="level-k">Entry price · ${esc((meta.pair || meta.assumedPairKey || "").toUpperCase())}${meta.assumedPairKey ? " (assumed)" : ""}</span><b class="level-v">${p.fmt(p.entry)}${rel}</b></div>
+        <div class="level level-entry"><span class="level-k">Entry price · ${esc((meta.pair || meta.assumedPairKey || "").toUpperCase())}${meta.detectedPair ? " (detected from chart)" : meta.assumedPairKey ? " (assumed)" : ""}</span><b class="level-v">${p.fmt(p.entry)}${rel}</b></div>
         <div class="level level-stop"><span class="level-k">Stop loss</span><b class="level-v">${p.fmt(p.stop)}</b><i class="level-note">${esc(note(p.entry, p.stop))} · beyond chart's recent swing ${r.action === "BUY" ? "low" : "high"}</i></div>
         <div class="level level-tp"><span class="level-k">Take profit 1 (partials)</span><b class="level-v">${p.fmt(p.tp1)}</b><i class="level-note">${esc(note(p.entry, p.tp1))} · from chart's measured range</i></div>
         <div class="level level-tp"><span class="level-k">Additional take profit — TP2 (runner)</span><b class="level-v">${p.fmt(p.tp2)}</b><i class="level-note">${esc(note(p.entry, p.tp2))} · runner target</i></div>`;
