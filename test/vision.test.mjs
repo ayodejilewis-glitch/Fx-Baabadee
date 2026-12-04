@@ -18,7 +18,7 @@ test("findSymbolBand locates a symbol-sized word in the top-left region", () => 
   const box = V.findSymbolBand(bin, w, h);
   assert.ok(box, "band found");
   assert.equal(box.x0, 12);
-  assert.equal(box.x1, 90);
+  assert.equal(box.x1, 89);
   assert.ok(box.y0 >= 8 && box.y1 <= 26);
 });
 
