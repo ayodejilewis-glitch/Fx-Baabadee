@@ -221,8 +221,11 @@
   dz.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
   fileInput.addEventListener("change", () => { if (fileInput.files[0]) loadFile(fileInput.files[0]); });
 
+  let uploadedFileName = "";
+
   function loadFile(f) {
     if (!f.type.startsWith("image/")) { toast("Please drop an image (PNG/JPG)."); return; }
+    uploadedFileName = f.name || "";
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
@@ -265,8 +268,13 @@
       if (pairKey && supported(pairKey)) {
         try { localStorage.setItem("fxlens_last_pair", pairKey); } catch (e) {}
       } else if (!pairKey) {
-        const det = (V && uploadedImg) ? V.detectPair(uploadedImg) : null;
-        if (det && det.pair) {
+        const namePair = V ? V.pairFromName(uploadedFileName) : null;
+        const det = (!namePair && V && uploadedImg) ? V.detectPair(uploadedImg) : null;
+        if (namePair) {
+          pairKey = namePair;
+          meta.detectedPair = true;
+          toast("Detected " + namePair + " from the chart file name ✓", 4200);
+        } else if (det && det.pair) {
           pairKey = det.pair;
           meta.detectedPair = true;
           toast("Detected " + det.pair + " from the chart image ✓ (" + Math.round(det.score * 100) + "% match)", 4200);
@@ -341,6 +349,16 @@
     qBadge.className = "quality-badge " + qTier[1];
 
     $("scoreBar").style.left = Math.max(0, Math.min(100, (r.score + 100) / 2)) + "%";
+
+    const pw = $("pairWarning");
+    if (pw) {
+      if (meta.assumedPairKey && !meta.detectedPair) {
+        pw.innerHTML = "⚠️ Anchored to <b>" + esc(meta.assumedPairKey) + "</b> (assumed — not read from the chart). Type the chart's pair above and hit Re-analyze for exact prices.";
+        pw.classList.remove("hidden");
+      } else {
+        pw.classList.add("hidden");
+      }
+    }
 
     const p = r.plan;
     const rr1 = p.rr ? Math.round(p.rr * 10) / 10 : null;

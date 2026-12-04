@@ -41,6 +41,50 @@
     return bin;
   }
 
+  const FILE_PAIRS = CANDIDATES;
+  function pairFromName(name) {
+    if (!name) return null;
+    const clean = String(name).toUpperCase().replace(/[^A-Z]/g, " ");
+    for (const p of FILE_PAIRS) if (clean.indexOf(p) >= 0) return p;
+    return null;
+  }
+
+  function findWordBands(bin, w, h) {
+    const rw = Math.floor(w * 0.7), rh = Math.floor(h * 0.3);
+    const rows = new Array(rh).fill(0);
+    for (let y = 0; y < rh; y++) {
+      let c = 0;
+      for (let x = 0; x < rw; x++) if (bin[y * w + x]) c++;
+      rows[y] = c;
+    }
+    const maxR = Math.max.apply(null, rows) || 1;
+    const bands = [];
+    let by0 = -1, by1 = -1;
+    for (let y = 0; y <= rh; y++) {
+      const dense = y < rh && rows[y] > maxR * 0.2;
+      if (dense) { if (by0 < 0) by0 = y; by1 = y; }
+      else if (by0 >= 0) { if (by1 - by0 + 1 >= 3) bands.push([by0, by1]); by0 = -1; by1 = -1; }
+    }
+    const words = [];
+    for (const b of bands) {
+      const yA = b[0], yB = b[1];
+      const cols = new Array(rw).fill(0);
+      for (let x = 0; x < rw; x++) {
+        let c = 0;
+        for (let y = yA; y <= yB; y++) if (bin[y * w + x]) c++;
+        cols[x] = c;
+      }
+      const minH = Math.max(1, Math.round((yB - yA + 1) * 0.2));
+      let x0 = -1, x1 = -1;
+      for (let x = 0; x <= rw; x++) {
+        const ink = x < rw && cols[x] >= minH;
+        if (ink) { if (x0 < 0) x0 = x; x1 = x; }
+        else if (x0 >= 0) { if (x1 - x0 + 1 >= 8) words.push({ x0, x1, y0: yA, y1: yB }); x0 = -1; x1 = -1; }
+      }
+    }
+    return words;
+  }
+
   function findSymbolBand(bin, w, h) {
     const rw = Math.floor(w * 0.6), rh = Math.floor(h * 0.25);
     const rows = new Array(rh).fill(0);
@@ -128,10 +172,20 @@
     return cropNorm(bin, cv.width, { x0, x1, y0, y1 });
   }
 
+  let templateCache = null;
+  function templates(fontPx) {
+    if (!templateCache) templateCache = {};
+    if (!templateCache[fontPx]) {
+      templateCache[fontPx] = {};
+      for (const cand of CANDIDATES) templateCache[fontPx][cand] = renderTemplate(cand, fontPx);
+    }
+    return templateCache[fontPx];
+  }
+
   function detectPair(img) {
     try {
       if (!img || !img.width) return null;
-      const scale = Math.min(1, 1000 / img.width);
+      const scale = Math.min(1, 1600 / img.width);
       const w = Math.max(200, Math.round(img.width * scale)), h = Math.max(100, Math.round(img.height * scale));
       const cv = document.createElement("canvas");
       cv.width = w; cv.height = h;
@@ -139,23 +193,34 @@
       ctx.drawImage(img, 0, 0, w, h);
       const g = toGray(ctx.getImageData(0, 0, w, h).data, w, h);
       const bin = binarize(g, w, h);
-      const box = findSymbolBand(bin, w, h);
-      if (!box) return null;
-      const band = cropNorm(bin, w, box);
-      let best = null, second = 0;
-      for (const cand of CANDIDATES) {
-        const t = renderTemplate(cand, 40);
-        if (!t) continue;
-        const score = correlation(band, t);
-        if (!best || score > best.score) { second = best ? best.score : 0; best = { pair: cand, score }; }
-        else if (score > second) second = score;
+      const words = findWordBands(bin, w, h);
+      if (!words.length) return null;
+      const tpl = templates(40);
+      const scores = {};
+      for (const box of words) {
+        const bw = box.x1 - box.x0 + 1;
+        const variants = [box];
+        if (bw > 30) {
+          variants.push({ x0: box.x0, x1: box.x0 + Math.round(bw * 0.68), y0: box.y0, y1: box.y1 });
+          variants.push({ x0: box.x0, x1: box.x0 + Math.round(bw * 0.82), y0: box.y0, y1: box.y1 });
+        }
+        for (const vb of variants) {
+          const band = cropNorm(bin, w, vb);
+          for (const cand of CANDIDATES) {
+            const t = tpl[cand];
+            if (!t) continue;
+            const score = correlation(band, t);
+            if (!(cand in scores) || score > scores[cand]) scores[cand] = score;
+          }
+        }
       }
-      if (best && best.score >= 0.5 && best.score - second > 0.02) return best;
+      const ranked = CANDIDATES.map(c => ({ pair: c, score: scores[c] || 0 })).sort((a, b) => b.score - a.score);
+      if (ranked[0].score >= 0.5 && ranked[0].score - ranked[1].score > 0.02) return ranked[0];
       return null;
     } catch (e) { return null; }
   }
 
-  const api = { detectPair, CANDIDATES, toGray, binarize, findSymbolBand, cropNorm, correlation };
+  const api = { detectPair, pairFromName, CANDIDATES, toGray, binarize, findSymbolBand, findWordBands, cropNorm, correlation };
   root.FXLensVision = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

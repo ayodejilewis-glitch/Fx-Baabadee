@@ -244,3 +244,6 @@ body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;back
 .del-sig { background: none; border: 1px solid rgba(148,163,184,.3); color: #94a3b8; border-radius: 6px; width: 24px; height: 24px; cursor: pointer; font-size: 11px; line-height: 1; }
 .del-sig:hover { color: #ef4444; border-color: rgba(239,68,68,.6); background: rgba(239,68,68,.08); }
 .sig-clear { color: #f87171; border-color: rgba(239,68,68,.4); }
+
+.pair-warning { margin: 10px 0; padding: 9px 12px; border: 1px solid rgba(245,158,11,.5); background: rgba(245,158,11,.08); color: #fbbf24; border-radius: 8px; font-size: 12.5px; }
+.pair-warning b { color: #f59e0b; }
