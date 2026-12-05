@@ -637,8 +637,8 @@
 
   function renderCalendar() {
     const impact = $("calImpact").value, ccy = $("calCurrency").value;
+    const period = $("calPeriod") ? $("calPeriod").value : "all";
     const mode = CAL.getMode();
-    $("calSource").textContent = mode === "live" ? "🟢 live · ForexFactory weekly feed" : "🟠 curated schedule (live feed unreachable)";
 
     const adv = CAL.dayAdvisory();
     const advEl = $("calAdvisory");
@@ -646,7 +646,8 @@
     advEl.className = "advisory-" + adv.level.replace(/ /g, "");
     advEl.innerHTML = `<span class="advisory-badge">${adv.level}</span><br>${adv.text}${nextTxt}`;
 
-    const rows = CAL.getEvents({ impact, currency: ccy, upcomingOnly: true }).slice(0, 40);
+    const rows = CAL.getEvents({ impact, currency: ccy, period }).slice(0, 40);
+    $("calSource").textContent = (mode === "live" ? "🟢 live · ForexFactory weekly feed" : "🟠 curated schedule (live feed unreachable)") + " · " + rows.length + " event" + (rows.length === 1 ? "" : "s") + " in range";
     $("calTable").querySelector("tbody").innerHTML = rows.length ? rows.map((e, i) => {
       const a = CAL.analyzeEvent(e);
       const approx = e.approx ? " ≈" : "";
@@ -667,6 +668,7 @@
     $("calCurrency").innerHTML = `<option>All</option>` + CAL.CCYS.filter(c => c !== "All" && c !== "CNY").map(c => `<option>${c}</option>`).join("");
     $("calImpact").addEventListener("change", renderCalendar);
     $("calCurrency").addEventListener("change", renderCalendar);
+    if ($("calPeriod")) $("calPeriod").addEventListener("change", renderCalendar);
     $("btnCalRefresh").addEventListener("click", async () => { toast("Refreshing calendar…"); await CAL.refresh(); renderCalendar(); });
   }
 

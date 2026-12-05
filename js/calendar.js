@@ -126,12 +126,33 @@
     }
   }
 
+  /* Period windows in the user's local time. "today" and "week" include
+   * earlier hours/days so past releases in the chosen range stay reviewable. */
+  function periodBounds(period, now) {
+    const d = now ? new Date(now.getTime()) : new Date();
+    const dayStart = x => { const t = new Date(x); t.setHours(0, 0, 0, 0); return t; };
+    const addDays = (x, n) => { const t = new Date(x); t.setDate(t.getDate() + n); return t; };
+    const today = dayStart(d);
+    if (period === "today") return [today, addDays(today, 1)];
+    const dow = (today.getDay() + 6) % 7;
+    const monday = addDays(today, -dow);
+    if (period === "week") return [monday, addDays(monday, 7)];
+    if (period === "nextweek") return [addDays(monday, 7), addDays(monday, 14)];
+    if (period === "month") return [today, addDays(today, 30)];
+    return null;
+  }
+
   function getEvents(filter) {
     filter = filter || {};
     let out = events;
     if (filter.impact && filter.impact !== "All") out = out.filter(e => e.impact === filter.impact);
     if (filter.currency && filter.currency !== "All") out = out.filter(e => e.currency === filter.currency);
-    if (filter.upcomingOnly) out = out.filter(e => e.date >= new Date() - 2 * 3600e3);
+    if (filter.period) {
+      const b = periodBounds(filter.period);
+      if (b) out = out.filter(e => e.date >= b[0] && e.date < b[1]);
+    } else if (filter.upcomingOnly) {
+      out = out.filter(e => e.date >= new Date() - 2 * 3600e3);
+    }
     return out;
   }
 
@@ -271,7 +292,7 @@
     return { level, text, high, medium: med, next, count: ahead.length };
   }
 
-  const api = { refresh, getEvents, getMode, analyzeEvent, dayAdvisory, fmtCountdown, curatedEvents, CCYS, getEventsAt: fetched => fetched };
+  const api = { refresh, getEvents, getMode, analyzeEvent, dayAdvisory, fmtCountdown, curatedEvents, CCYS, periodBounds, getEventsAt: fetched => fetched };
   root.FXLensCalendar = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Imperium-FX — AI Forex Chart Analysis & Live Signals</title>
 <meta name="description" content="Upload a forex chart and get AI-powered BUY/SELL/HOLD recommendations with confidence levels, live rates, trading tools and an interactive assistant.">
-<link rel="stylesheet" href="css/styles.css?v=22">
+<link rel="stylesheet" href="css/styles.css?v=23">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
 </head>
 <body>
@@ -241,6 +241,13 @@
         <div class="card-head">
           <h3>📅 Events & Expert Analysis</h3>
           <div class="head-actions">
+            <select id="calPeriod" class="mini-select" title="Period to review">
+              <option value="today">Today</option>
+              <option value="week" selected>This week</option>
+              <option value="nextweek">Next week</option>
+              <option value="month">Next 30 days</option>
+              <option value="all">All listed</option>
+            </select>
             <select id="calImpact" class="mini-select"><option>All</option><option>High</option><option>Medium</option><option>Low</option></select>
             <select id="calCurrency" class="mini-select"></select>
             <button class="btn btn-sm" id="btnCalRefresh">↻ Refresh</button>
@@ -283,13 +290,13 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="js/analyzer.js?v=22"></script>
-<script src="js/feeds.js?v=22"></script>
-<script src="js/tools.js?v=22"></script>
-<script src="js/journal.js?v=22"></script>
-<script src="js/calendar.js?v=22"></script>
-<script src="js/chat.js?v=22"></script>
-<script src="js/vision.js?v=22"></script>
-<script src="js/app.js?v=22"></script>
+<script src="js/analyzer.js?v=23"></script>
+<script src="js/feeds.js?v=23"></script>
+<script src="js/tools.js?v=23"></script>
+<script src="js/journal.js?v=23"></script>
+<script src="js/calendar.js?v=23"></script>
+<script src="js/chat.js?v=23"></script>
+<script src="js/vision.js?v=23"></script>
+<script src="js/app.js?v=23"></script>
 </body>
 </html>

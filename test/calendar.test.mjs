@@ -77,3 +77,41 @@ test("getEvents filters by impact and currency", async () => {
   const usd = C.getEvents({ currency: "USD" });
   assert.ok(usd.every(e => e.currency === "USD"));
 });
+
+test("periodBounds: today covers the local day", () => {
+  const now = new Date(2026, 11, 5, 15, 30);
+  const [a, b] = C.periodBounds("today", now);
+  assert.equal(a.getFullYear(), 2026);
+  assert.equal(a.getMonth(), 11);
+  assert.equal(a.getDate(), 5);
+  assert.equal(a.getHours(), 0);
+  assert.equal(b.getDate(), 6);
+  assert.equal(b.getHours(), 0);
+});
+
+test("periodBounds: this week runs Monday to Sunday", () => {
+  const now = new Date(2026, 11, 5, 15, 0);
+  assert.equal(now.getDay(), 6);
+  const [a, b] = C.periodBounds("week", now);
+  assert.equal(a.getDay(), 1);
+  assert.equal(a.getDate(), 30);
+  assert.equal(a.getMonth(), 10);
+  assert.equal(b.getDate(), 7);
+  assert.equal(b.getDay(), 1);
+});
+
+test("periodBounds: next week follows this week", () => {
+  const now = new Date(2026, 11, 5, 15, 0);
+  const [a, b] = C.periodBounds("nextweek", now);
+  assert.equal(a.getDate(), 7);
+  assert.equal(b.getDate(), 14);
+});
+
+test("periodBounds: 30-day window crosses the month boundary; all is open", () => {
+  const now = new Date(2026, 11, 5, 15, 0);
+  const [a, b] = C.periodBounds("month", now);
+  assert.equal(a.getDate(), 5);
+  assert.equal(b.getMonth(), 0);
+  assert.equal(b.getDate(), 4);
+  assert.equal(C.periodBounds("all", now), null);
+});
