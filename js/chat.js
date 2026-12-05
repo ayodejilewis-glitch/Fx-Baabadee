@@ -65,7 +65,7 @@
     const emoji = a.action === "BUY" ? "🟢" : a.action === "SELL" ? "🔴" : "🟡";
     const chgTxt = a.chg == null ? "—" : `${a.chg >= 0 ? "+" : ""}${a.chg.toFixed(2)}% (30d)`;
     const srcTxt = a.live ? "live feed" : "offline sample data";
-    return `${emoji} **${pair} — ${a.action}** (confidence ${a.conf}%)\n\n• Current rate: ${a.rate != null ? a.rate.toFixed(5).replace(/0+$/, "").replace(/\.$/, "") : "—"} (${srcTxt})\n• 30d change: ${chgTxt}\n• RSI(14): ${a.rsi} → ${a.rsi > 70 ? "overbought" : a.rsi < 30 ? "oversold" : a.rsi >= 55 ? "bullish momentum" : a.rsi <= 45 ? "bearish momentum" : "neutral"}\n• Recent drift: ${a.slope > 0.3 ? "upward" : a.slope < -0.3 ? "downward" : "flat"}\n\n📌 This is a *quick read* from live rate history. For a full expert breakdown with entry/stop/targets, upload your chart in **AI Chart Analysis** — I'll read the actual candles.\n\n⚠️ Educational analysis, not financial advice.`;
+    return `${emoji} **${pair} — ${a.action}** (confidence ${a.conf}%)\n\n• Current rate: ${a.rate != null ? a.rate.toFixed(5).replace(/0+$/, "").replace(/\.$/, "") : "—"} (${srcTxt})\n• 30d change: ${chgTxt}\n• RSI(14): ${a.rsi} → ${a.rsi > 70 ? "overbought" : a.rsi < 30 ? "oversold" : a.rsi >= 55 ? "bullish momentum" : a.rsi <= 45 ? "bearish momentum" : "neutral"}\n• Recent drift: ${a.slope > 0.3 ? "upward" : a.slope < -0.3 ? "downward" : "flat"}\n\n📌 This is a *quick read* from live rate history. For a full expert breakdown with entry/stop/targets, upload your chart in **AI Chart Analysis** — I'll read the actual candles.\n\n⚠️ Decision-support signal — execute only with your own risk plan (≤2% per trade).`;
   });
 
   on(/convert|how much is|exchange/i, (q) => {
