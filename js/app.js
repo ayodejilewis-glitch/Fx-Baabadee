@@ -12,6 +12,7 @@
     chat: ["AI Assistant", "Chat with Imperium AI — analysis, conversions, calculations"],
     tools: ["Trading Tools", "Position sizing, P/L, risk:reward, converter and sessions"],
     calendar: ["Economic Calendar", "Upcoming releases with expert analysis and a 24h risk advisory"],
+    backtest: ["Backtest Lab", "How often is Imperium right? Measured on real history, not promised"],
     journal: ["Trading Journal", "Track every trade — your edge is in the data"]
   };
 
@@ -72,6 +73,7 @@
     { k: "pair", label: "EUR/JPY", go: "feeds" }, { k: "pair", label: "GBP/JPY", go: "feeds" },
     { k: "view", label: "AI Chart Analysis", go: "analyze" }, { k: "view", label: "Live Feeds", go: "feeds" },
     { k: "view", label: "AI Assistant (chat)", go: "chat" }, { k: "view", label: "Trading Tools", go: "tools" },
+    { k: "view", label: "Backtest Lab", go: "backtest" },
     { k: "view", label: "Trading Journal", go: "journal" },
     { k: "tool", label: "Position Size Calculator", go: "tools" }, { k: "tool", label: "Pip Value & P/L", go: "tools" },
     { k: "tool", label: "Risk : Reward", go: "tools" }, { k: "tool", label: "Currency Converter", go: "tools" },
@@ -671,6 +673,73 @@
     }).join("") : `<tr><td colspan="8" class="muted" style="text-align:center;padding:18px">No events match the filters — try a wider period.</td></tr>`;
   }
 
+  /* ---------------- backtest lab ---------------- */
+  const BT = window.FXLensBacktest;
+
+  function trustVerdict(bandSum, breakeven) {
+    if (bandSum.decided < 8) return { cls: "muted", txt: `not enough signals yet (${bandSum.decided} decided) — run a longer history` };
+    const gap = bandSum.hitRate - breakeven;
+    const hr = (bandSum.hitRate * 100).toFixed(1) + "%";
+    if (gap >= 0.15) return { cls: "res-win", txt: `STRONG — ${hr} win rate, ${Math.round(gap * 100)} pts above breakeven` };
+    if (gap >= 0.02) return { cls: "res-win", txt: `POSITIVE edge — ${hr} win rate vs ${(breakeven * 100).toFixed(1)}% breakeven` };
+    if (gap >= -0.05) return { cls: "muted", txt: `MARGINAL — ${hr} win rate, right around breakeven` };
+    return { cls: "res-loss", txt: `WEAK — ${hr} win rate is below breakeven; do not trust this band` };
+  }
+
+  function renderBacktest(r) {
+    const el = $("btResults");
+    const o = r.overall;
+    if (!o.trades) {
+      el.innerHTML = `<div class="empty-note">No directional signals fired on ${esc(r.pair)} in this period — the engine stayed flat. That is an honest result too.</div>`;
+      return;
+    }
+    const hr = o.hitRate == null ? "—" : (o.hitRate * 100).toFixed(1) + "%";
+    const exp = BT.expectancy(o, r.rr);
+    const expTxt = exp == null ? "—" : (exp >= 0 ? "+" : "") + exp.toFixed(2) + "R";
+    const expCls = exp != null && exp >= 0 ? "res-win" : "res-loss";
+    let html = `<div class="sig-levels" style="margin:10px 0">
+      <div class="sig-lv"><span>Signals fired</span><b>${o.trades}</b></div>
+      <div class="sig-lv"><span>Decided (TP1 vs stop)</span><b>${o.decided}</b></div>
+      <div class="sig-lv"><span>Hit rate (TP1 first)</span><b class="${o.hitRate != null && o.hitRate >= r.breakeven ? "res-win" : "res-loss"}">${hr}</b></div>
+      <div class="sig-lv"><span>Engine's fixed R:R</span><b>1:${r.rr.toFixed(1)}</b></div>
+      <div class="sig-lv"><span>Expectancy</span><b class="${expCls}">${expTxt}</b></div>
+      <div class="sig-lv"><span>Breakeven hit rate</span><b>${(r.breakeven * 100).toFixed(1)}%</b></div>
+    </div>`;
+    html += `<div class="box-label" style="margin:12px 0 6px">By confidence band — where to trust the engine</div>
+      <div class="table-wrap"><table class="table"><thead><tr><th>Band</th><th>Trades</th><th>Wins</th><th>Losses</th><th>Hit rate</th><th>Expectancy</th><th>Verdict</th></tr></thead><tbody>` +
+      r.bands.map(b => {
+        const v = trustVerdict(b, r.breakeven);
+        return `<tr><td><b>${esc(b.key)}</b></td><td>${b.trades}</td><td class="res-win">${b.wins}</td><td class="res-loss">${b.losses}</td><td>${b.hitRate == null ? "—" : (b.hitRate * 100).toFixed(1) + "%"}</td><td>${BT.expectancy(b, r.rr) == null ? "—" : (BT.expectancy(b, r.rr) >= 0 ? "+" : "") + BT.expectancy(b, r.rr).toFixed(2) + "R"}</td><td class="small ${v.cls}">${v.txt}</td></tr>`;
+      }).join("") + `</tbody></table></div>`;
+    html += `<div class="box-label" style="margin:12px 0 6px">By direction</div>
+      <div class="table-wrap"><table class="table"><thead><tr><th>Action</th><th>Trades</th><th>Wins</th><th>Losses</th><th>Hit rate</th></tr></thead><tbody>` +
+      r.actions.map(b => `<tr><td><b>${esc(b.key)}</b></td><td>${b.trades}</td><td class="res-win">${b.wins}</td><td class="res-loss">${b.losses}</td><td>${b.hitRate == null ? "—" : (b.hitRate * 100).toFixed(1) + "%"}</td></tr>`).join("") +
+      `</tbody></table></div>`;
+    html += `<div class="muted small" style="margin-top:10px">📉 ${o.timeouts} signal${o.timeouts === 1 ? "" : "s"} neither hit TP1 nor the stop within the 10-day hold — excluded from hit rate. Bars of history replayed: ${r.bars}. Signals on consecutive days overlap, so treat counts as a tendency, not independent samples.</div>`;
+    el.innerHTML = html;
+  }
+
+  function initBacktest() {
+    const sel = $("btPair");
+    if (!sel || !BT) return;
+    sel.innerHTML = (F.MAJORS || []).map(m => `<option value="${m.pair}">${m.pair}</option>`).join("");
+    $("btnBacktest").addEventListener("click", async () => {
+      const pair = sel.value, days = Number($("btDays").value) || 90;
+      $("btStatus").innerHTML = `⏳ Fetching ${days} days of ${esc(pair)} history and replaying the engine…`;
+      $("btResults").innerHTML = "";
+      $("btnBacktest").disabled = true;
+      try {
+        const r = await BT.run(pair, days);
+        $("btStatus").innerHTML = `✅ Backtest complete for <b>${esc(pair)}</b> · daily reference rates · timeframe 1D`;
+        renderBacktest(r);
+      } catch (e) {
+        $("btStatus").innerHTML = `⚠️ Backtest failed: ${esc(e.message)} — check your connection and retry.`;
+      } finally {
+        $("btnBacktest").disabled = false;
+      }
+    });
+  }
+
   function initCalendar() {
     $("calCurrency").innerHTML = `<option>All</option>` + CAL.CCYS.filter(c => c !== "All" && c !== "CNY").map(c => `<option>${c}</option>`).join("");
     $("calImpact").addEventListener("change", renderCalendar);
@@ -684,6 +753,7 @@
     fillPairSelects();
     initChat();
     initCalendar();
+    initBacktest();
     updateTfHint();
     renderSessions();
     renderDashboard();

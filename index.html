@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Imperium-FX — AI Forex Chart Analysis & Live Signals</title>
 <meta name="description" content="Upload a forex chart and get AI-powered BUY/SELL/HOLD recommendations with confidence levels, live rates, trading tools and an interactive assistant.">
-<link rel="stylesheet" href="css/styles.css?v=25">
+<link rel="stylesheet" href="css/styles.css?v=26">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
 </head>
 <body>
@@ -27,6 +27,7 @@
       <a class="nav-link" data-view="chat"><span>💬</span> AI Assistant</a>
       <a class="nav-link" data-view="tools"><span>🧰</span> Trading Tools</a>
       <a class="nav-link" data-view="calendar"><span>📅</span> Economic Calendar</a>
+      <a class="nav-link" data-view="backtest"><span>🧪</span> Backtest Lab</a>
       <a class="nav-link" data-view="journal"><span>📓</span> Trading Journal</a>
     </nav>
     <div class="sidebar-foot">
@@ -264,6 +265,23 @@
       </div>
     </section>
 
+    <section class="view hidden" id="view-backtest">
+      <div class="card">
+        <div class="card-head">
+          <h3>🧪 Self-Backtest — how often is Imperium right?</h3>
+          <span class="muted small" id="btSource"></span>
+        </div>
+        <div class="muted small" style="margin-bottom:12px">Replays the <b>exact Imperium signal engine</b> — indicators, scoring, thresholds, confidence and the agreement gate — over real historical daily reference rates (ECB via Frankfurter), then records what actually happened next: did the app's own TP1 hit before its own stop? Confidence bands show you exactly when to trust it and when not to.</div>
+        <div class="form-grid" style="margin-bottom:12px">
+          <label>Pair<select id="btPair"></select></label>
+          <label>History<select id="btDays"><option value="90" selected>90 days</option><option value="180">180 days</option><option value="365">1 year</option></select></label>
+          <label>&nbsp;<button class="btn btn-primary" id="btnBacktest">🧮 Run backtest</button></label>
+        </div>
+        <div id="btStatus" class="muted small">Pick a pair and run the backtest — results below are measured, not promised.</div>
+        <div id="btResults"></div>
+        <div class="risk-note">⚖️ Honest limits: daily reference rates give one close per business day, so intraday timeframes are not simulated; consecutive-day signals overlap; within each bar the stop is checked before the target (conservative). Past performance does not guarantee future results.</div>
+      </div>
+    </section>
     <section class="view hidden" id="view-journal">
       <div class="grid grid-2">
         <div class="card">
@@ -293,13 +311,14 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="js/analyzer.js?v=25"></script>
-<script src="js/feeds.js?v=25"></script>
-<script src="js/tools.js?v=25"></script>
-<script src="js/journal.js?v=25"></script>
-<script src="js/calendar.js?v=25"></script>
-<script src="js/chat.js?v=25"></script>
-<script src="js/vision.js?v=25"></script>
-<script src="js/app.js?v=25"></script>
+<script src="js/analyzer.js?v=26"></script>
+<script src="js/feeds.js?v=26"></script>
+<script src="js/tools.js?v=26"></script>
+<script src="js/journal.js?v=26"></script>
+<script src="js/calendar.js?v=26"></script>
+<script src="js/chat.js?v=26"></script>
+<script src="js/vision.js?v=26"></script>
+<script src="js/backtest.js?v=26"></script>
+<script src="js/app.js?v=26"></script>
 </body>
 </html>

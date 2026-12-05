@@ -1,0 +1,71 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import F from "../js/feeds.js";
+import A from "../js/analyzer.js";
+import B from "../js/backtest.js";
+
+test("backtest: steady uptrend produces BUY signals that reach TP1", () => {
+  const closes = Array.from({ length: 160 }, (_, i) => 1.05 + i * 0.005);
+  const trades = B.simulateTrades(closes, { tf: "1D", hold: 25 });
+  assert.ok(trades.length > 10, `expected many signals, got ${trades.length}`);
+  assert.ok(trades.every(t => t.action === "BUY"), "uptrend should only fire BUY");
+  const s = B.summarize(trades);
+  assert.ok(s.hitRate > 0.85, `steady uptrend hit rate should be near 1, got ${s.hitRate}`);
+});
+
+test("backtest: steady downtrend produces SELL signals that reach TP1", () => {
+  const closes = Array.from({ length: 160 }, (_, i) => 1.45 - i * 0.005);
+  const trades = B.simulateTrades(closes, { tf: "1D", hold: 25 });
+  assert.ok(trades.length > 10);
+  assert.ok(trades.every(t => t.action === "SELL"), "downtrend should only fire SELL");
+  const s = B.summarize(trades);
+  assert.ok(s.hitRate > 0.85, `steady downtrend hit rate should be near 1, got ${s.hitRate}`);
+});
+
+test("backtest: every trade has a valid shape and outcome", () => {
+  const closes = Array.from({ length: 130 }, (_, i) => 1.08 + Math.sin(i / 5) * 0.02);
+  const trades = B.simulateTrades(closes, { tf: "1D" });
+  for (const t of trades) {
+    assert.ok(["BUY", "SELL"].includes(t.action));
+    assert.ok(["win", "loss", "timeout"].includes(t.outcome));
+    assert.ok(t.conf >= 50 && t.conf <= 94, `conf ${t.conf} out of directional bounds`);
+    assert.ok(["50\u201359%", "60\u201369%", "70%+"].includes(t.band));
+    assert.ok(t.bars >= 1 && t.bars <= 10 + 1);
+  }
+});
+
+test("backtest: summarize and grouping math", () => {
+  const fake = [
+    { outcome: "win", conf: 72, action: "BUY", band: "70%+" },
+    { outcome: "win", conf: 75, action: "BUY", band: "70%+" },
+    { outcome: "loss", conf: 66, action: "SELL", band: "60\u201369%" },
+    { outcome: "timeout", conf: 55, action: "BUY", band: "50\u201359%" }
+  ];
+  const s = B.summarize(fake);
+  assert.equal(s.trades, 4);
+  assert.equal(s.decided, 3);
+  assert.equal(s.wins, 2);
+  assert.equal(s.losses, 1);
+  assert.ok(Math.abs(s.hitRate - 2 / 3) < 1e-9);
+  const bands = B.confidenceBands(fake);
+  assert.deepEqual(bands.map(b => b.key), ["50\u201359%", "60\u201369%", "70%+"]);
+  assert.equal(bands.find(b => b.key === "70%+").wins, 2);
+  const acts = B.byAction(fake);
+  assert.equal(acts.find(a => a.key === "SELL").losses, 1);
+});
+
+test("backtest: R:R and expectancy use the engine's own 1D profile", () => {
+  const rr = B.rrOf("1D");
+  assert.ok(Math.abs(rr - 6) < 1e-9, `1D tp1/stop should be 6, got ${rr}`);
+  const sum = { hitRate: 0.5, wins: 1, losses: 1 };
+  assert.ok(Math.abs(B.expectancy(sum, rr) - (0.5 * 6 - 0.5)) < 1e-9);
+  assert.equal(B.expectancy({ hitRate: null }, rr), null);
+  assert.equal(B.bandOf(70), "70%+");
+  assert.equal(B.bandOf(60), "60\u201369%");
+  assert.equal(B.bandOf(50), "50\u201359%");
+});
+
+test("backtest: short series returns no trades without crashing", () => {
+  assert.deepEqual(B.simulateTrades([1, 2, 3], { tf: "1D" }), []);
+  assert.deepEqual(B.simulateTrades(null, { tf: "1D" }), []);
+});
