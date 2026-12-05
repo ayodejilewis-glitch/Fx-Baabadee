@@ -51,6 +51,13 @@
   $("recentSignals").addEventListener("click", e => {
     const del = e.target.closest("[data-del-signal]");
     if (del) { J.removeSignal(del.dataset.delSignal); renderDashboard(); toast("Signal removed from history"); return; }
+    if (e.target.closest("#btnAllSignals")) { sigShowAll = !sigShowAll; renderDashboard(); return; }
+    const rev = e.target.closest("tr[data-review]");
+    if (rev) {
+      const det = e.currentTarget.querySelector('tr[data-detail="' + rev.dataset.review + '"]');
+      if (det) det.classList.toggle("hidden");
+      return;
+    }
     if (e.target.closest("#btnClearSignals")) {
       if (confirm("Remove ALL signals from the history? This cannot be undone.")) { J.clearSignals(); renderDashboard(); toast("Signal history cleared"); }
     }
@@ -105,6 +112,32 @@
     "1M": "1M · Long-term position — holds 1–6 months. Macro-level structure; ignore intraday noise entirely."
   };
 
+  let sigShowAll = false;
+
+  function sigDetailHTML(r) {
+    const actCls = r.action === "BUY" ? "chg-pos" : r.action === "SELL" ? "chg-neg" : "";
+    const hasPlan = r.action !== "HOLD" && (r.entry != null && r.entry !== "—");
+    const lv = (k, v) => `<div class="sig-lv"><span>${k}</span><b>${v}</b></div>`;
+    const levels = hasPlan
+      ? lv("Entry price", esc(r.entry) + (r.anchored ? " <i class=\"muted\">live-anchored</i>" : r.canMap ? " <i class=\"muted\">chart high/low</i>" : "")) +
+        lv("Stop loss", esc(r.stop) || "—") + lv("Take profit 1", esc(r.tp1) || "—") + lv("Additional TP", esc(r.tp2) || "—")
+      : r.action === "HOLD"
+        ? lv("Entry reference", esc(r.entry) || "—") + lv("Stop / Targets", "set once a BUY/SELL confirms")
+        : "";
+    const metaBits = [
+      esc(r.action) + " · " + esc(r.conf) + "% confidence",
+      r.rr ? "R:R 1:" + esc(r.rr) : "",
+      r.quality != null ? esc(r.quality) + "% data quality" : "",
+      r.mode === "line" ? "line chart" : r.mode === "candle" ? "candlestick chart" : "",
+      r.timeframe ? esc(r.timeframe) : "",
+      esc(r.pair) || ""
+    ].filter(Boolean).join(" · ");
+    return `<div class="sig-detail-head"><span class="${actCls}"><b>${esc(r.action)}</b></span><span class="muted">${metaBits}</span></div>` +
+      (levels ? `<div class="sig-levels">${levels}</div>` : "") +
+      (r.structure ? `<div class="sig-lv sig-struct"><span>Market structure</span><b>${esc(String(r.structure).replace("-", " ").toUpperCase())}</b></div>` : "") +
+      (r.narrative ? `<div class="sig-narrative">${esc(r.narrative)}</div>` : `<div class="muted small">Full analysis text was not stored for this older record — re-analyze to snapshot it.</div>`);
+  }
+
   function renderDashboard() {
     const s = J.stats();
     $("statSignals").textContent = J.signalLog().length;
@@ -120,14 +153,17 @@
     $("planUsage").textContent = `Signals reviewed: ${usage.count} · ∞ unlimited`;
     $("planBar").style.width = "100%";
 
-    const log = J.signalLog().slice(0, 6);
+    const allLog = J.signalLog();
+    const total = allLog.length;
+    const log = sigShowAll ? allLog : allLog.slice(0, 6);
     const rs = $("recentSignals");
     if (log.length) {
       rs.className = "";
-      const total = J.signalLog().length;
-      rs.innerHTML = `<div class="sig-tools"><span class="muted small">${total} signal${total === 1 ? "" : "s"} recorded · latest shown</span><button class="btn btn-sm sig-clear" id="btnClearSignals">🗑 Clear all</button></div>` +
+      rs.innerHTML = `<div class="sig-tools"><span class="muted small">${total} signal${total === 1 ? "" : "s"} recorded · ${sigShowAll ? "showing all" : "latest " + log.length + " shown"}</span><span class="sig-tools-btns"><button class="btn btn-sm sig-clear" id="btnAllSignals">${sigShowAll ? "📄 Show latest" : "📜 Show all"}</button><button class="btn btn-sm sig-clear" id="btnClearSignals">🗑 Clear all</button></span></div>` +
         `<div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Pair</th><th>Signal</th><th>Confidence</th><th>Score</th><th></th></tr></thead><tbody>` +
-        log.map(r => `<tr><td class="muted">${new Date(r.ts).toLocaleString()}</td><td><b>${esc(r.pair) || "—"}</b></td><td class="${r.action === "BUY" ? "chg-pos" : r.action === "SELL" ? "chg-neg" : ""}">${esc(r.action)}</td><td>${esc(r.conf)}%</td><td>${r.score > 0 ? "+" : ""}${esc(r.score)}</td><td><button class="del-sig" data-del-signal="${r.ts}" title="Remove this signal">✕</button></td></tr>`).join("") + `</tbody></table></div>`;
+        log.map(r => `<tr class="sig-row" data-review="${r.ts}" title="Click to review the full past recommendation"><td class="muted">${new Date(r.ts).toLocaleString()}</td><td><b>${esc(r.pair) || "—"}</b></td><td class="${r.action === "BUY" ? "chg-pos" : r.action === "SELL" ? "chg-neg" : ""}">${esc(r.action)}</td><td>${esc(r.conf)}%</td><td>${r.score > 0 ? "+" : ""}${esc(r.score)}</td><td><button class="del-sig" data-del-signal="${r.ts}" title="Remove this signal">✕</button></td></tr>` +
+          `<tr class="sig-detail hidden" data-detail="${r.ts}"><td colspan="6">${sigDetailHTML(r)}</td></tr>`).join("") +
+        `</tbody></table></div>`;
     } else {
       rs.className = "empty-note";
       rs.innerHTML = `No signals yet — upload a chart in <b>AI Chart Analysis</b> to get your first BUY/SELL call with confidence.`;
@@ -335,7 +371,17 @@
         const r = A.analyzeAndAnnotate(uploadedImg, meta, $("overlayCanvas"));
         if (r.error) { toast(r.error, 5000); return; }
         J.consumeSignal();
-        J.addSignalRecord({ ts: Date.now(), pair: meta.pair || meta.assumedPairKey || "chart", timeframe: meta.timeframe, action: r.action, conf: r.confidence, score: r.score });
+        const pl = r.plan || {};
+        J.addSignalRecord({
+          ts: Date.now(), pair: meta.pair || meta.assumedPairKey || "chart", timeframe: meta.timeframe,
+          action: r.action, conf: r.confidence, score: r.score,
+          quality: r.quality, mode: r.mode, rr: pl.rr || null,
+          structure: r.indicators ? r.indicators.structureCode : null,
+          entry: pl.fmt ? pl.fmt(pl.entry) : null, stop: pl.fmt ? pl.fmt(pl.stop) : null,
+          tp1: pl.fmt ? pl.fmt(pl.tp1) : null, tp2: pl.fmt ? pl.fmt(pl.tp2) : null,
+          anchored: !!pl.anchored, canMap: !!pl.canMap,
+          narrative: r.narrative || ""
+        });
         showVerdict(r, meta);
         renderDashboard();
       } catch (err) {

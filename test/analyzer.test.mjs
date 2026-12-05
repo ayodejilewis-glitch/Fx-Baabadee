@@ -132,6 +132,36 @@ test("signal log supports per-item removal and clearing", () => {
   }
 });
 
+test("signal log stores a full verdict snapshot for later review", () => {
+  const store = {};
+  const fakeLS = {
+    getItem: k => (k in store ? store[k] : null),
+    setItem: (k, v) => { store[k] = String(v); }
+  };
+  const origLS = globalThis.localStorage;
+  globalThis.localStorage = fakeLS;
+  try {
+    J.clearSignals();
+    J.addSignalRecord({
+      ts: 999, pair: "USDCHF", timeframe: "1D", action: "SELL", conf: 62, score: -33,
+      quality: 78, mode: "candle", rr: 1.8, structure: "downtrend",
+      entry: "0.8487", stop: "0.8742", tp1: "0.8100", tp2: "0.7700",
+      anchored: true, canMap: false, narrative: "TREND: bearish \u00b7 momentum lower"
+    });
+    const rec = J.signalLog().find(r => r.ts === 999);
+    assert.ok(rec, "snapshot record stored");
+    assert.equal(rec.action, "SELL");
+    assert.equal(rec.entry, "0.8487");
+    assert.equal(rec.stop, "0.8742");
+    assert.equal(rec.rr, 1.8);
+    assert.equal(rec.structure, "downtrend");
+    assert.ok(rec.narrative.includes("TREND"));
+    assert.equal(rec.anchored, true);
+  } finally {
+    globalThis.localStorage = origLS;
+  }
+});
+
 test("cross-window conflict: downtrend with recent recovery yields HOLD, not a shaky SELL", () => {
   const pts = [];
   for (let i = 0; i < 70; i++) pts.push(1.0 + i * -0.0015 + Math.sin(i / 3) * 0.002);
