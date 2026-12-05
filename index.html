@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.frankfurter.dev https://api.frankfurter.app https://open.er-api.com https://nfs.faireconomy.media; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.frankfurter.dev https://api.frankfurter.app https://open.er-api.com https://nfs.faireconomy.media https://api.coingecko.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <title>Imperium-FX — AI Forex Chart Analysis & Live Signals</title>
 <meta name="description" content="Upload a forex chart and get AI-powered BUY/SELL/HOLD recommendations with confidence levels, live rates, trading tools and an interactive assistant.">
-<link rel="stylesheet" href="css/styles.css?v=20">
+<link rel="stylesheet" href="css/styles.css?v=21">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
 </head>
 <body>
@@ -141,6 +141,7 @@
     </section>
 
     <section class="view hidden" id="view-feeds">
+      <div id="fxStatusBanner" class="fx-banner hidden"></div>
       <div class="card">
         <div class="card-head">
           <h3>Live Major Pairs</h3>
@@ -152,6 +153,10 @@
           </div>
         </div>
         <div class="pair-grid" id="pairGrid"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Crypto · 24/7</h3><span class="muted small" id="cryptoUpdated"></span></div>
+        <div class="pair-grid" id="cryptoGrid"></div>
       </div>
       <div class="card">
         <div class="card-head"><h3>Full Rate Board</h3><span class="muted small">cross rates computed from live base feeds</span></div>
@@ -278,13 +283,13 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="js/analyzer.js?v=20"></script>
-<script src="js/feeds.js?v=20"></script>
-<script src="js/tools.js?v=20"></script>
-<script src="js/journal.js?v=20"></script>
-<script src="js/calendar.js?v=20"></script>
-<script src="js/chat.js?v=20"></script>
-<script src="js/vision.js?v=20"></script>
-<script src="js/app.js?v=20"></script>
+<script src="js/analyzer.js?v=21"></script>
+<script src="js/feeds.js?v=21"></script>
+<script src="js/tools.js?v=21"></script>
+<script src="js/journal.js?v=21"></script>
+<script src="js/calendar.js?v=21"></script>
+<script src="js/chat.js?v=21"></script>
+<script src="js/vision.js?v=21"></script>
+<script src="js/app.js?v=21"></script>
 </body>
 </html>

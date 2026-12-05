@@ -203,6 +203,8 @@ body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;back
 .del-btn:hover{color:var(--red)}
 
 /* ---------- misc ---------- */
+.fx-banner{padding:10px 14px;border-radius:11px;margin-bottom:14px;font-size:13px;line-height:1.5}
+.fx-banner.closed{background:rgba(239,68,68,.10);border:1px solid rgba(239,68,68,.35)}
 .quick-actions{display:flex;flex-wrap:wrap;gap:10px}
 .qa{background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:11px;padding:12px 16px;font-size:13px;font-weight:600;cursor:pointer;transition:.15s}
 .qa:hover{border-color:var(--accent);transform:translateY(-1px)}

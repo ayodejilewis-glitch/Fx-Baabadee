@@ -148,6 +148,54 @@
 
   function getRange() { return rangeDays; }
 
+  /* ---- FX market hours ----
+   * Spot FX trades 24 hours a day, 5 days a week: it opens Sunday 5:00 PM New
+   * York time and closes Friday 5:00 PM New York time. Outside that window
+   * nothing is ticking in the real market, so the board must freeze instead of
+   * showing simulated movement (our rate sources publish daily reference
+   * rates that keep appearing on weekends). */
+  function nyParts(d) {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", hour12: false, minute: "numeric" }).formatToParts(d || new Date());
+    const get = t => { const q = parts.find(x => x.type === t); return q ? q.value : ""; };
+    const wdMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+    const wd = wdMap[get("weekday")];
+    const mins = (parseInt(get("hour"), 10) % 24) * 60 + parseInt(get("minute"), 10);
+    return { wd: wd === undefined ? -1 : wd, mins: isNaN(mins) ? -1 : mins };
+  }
+  function fxMarketOpen(d) {
+    const { wd, mins } = nyParts(d);
+    if (wd < 0 || mins < 0) return true;
+    if (wd === 6) return false;
+    if (wd === 5) return mins < 17 * 60;
+    if (wd === 0) return mins >= 17 * 60;
+    return true;
+  }
+  function fxReopenLabel(d) {
+    const { wd } = nyParts(d);
+    return wd === 0 ? "today 5:00 PM ET" : "Sunday 5:00 PM ET";
+  }
+
+  /* ---- crypto · trades 24/7, even when FX is closed ---- */
+  const CRYPTO = [
+    { id: "bitcoin", sym: "BTC/USD", dec: 0 },
+    { id: "ethereum", sym: "ETH/USD", dec: 2 }
+  ];
+  let cryptoState = null;
+  async function refreshCrypto() {
+    try {
+      const ids = CRYPTO.map(c => c.id).join(",");
+      const j = await fetchJSON(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd&include_24hr_change=true`, 8000);
+      const list = [];
+      CRYPTO.forEach(c => {
+        const d = j && j[c.id];
+        if (d && typeof d.usd === "number") list.push({ sym: c.sym, rate: d.usd, chg24: typeof d.usd_24h_change === "number" ? d.usd_24h_change : null, dec: c.dec });
+      });
+      if (list.length) cryptoState = { list, live: true, ts: Date.now() };
+    } catch (e) { /* keep previous state */ }
+    return cryptoState;
+  }
+  function getCrypto() { return cryptoState; }
+
   /* ---- intraday tick engine ----
    * Free key-less FX APIs publish reference rates at most once per day, so
    * polling alone never visibly moves. To keep the board dynamic we anchor
@@ -174,7 +222,13 @@
     if (intervalMs) sim.intervalMs = intervalMs;
     if (sim.timer) return;
     sim.enabled = true;
-    sim.timer = setInterval(() => { stepOffsets(); emit(); }, sim.intervalMs);
+    if (sim.openState === undefined) sim.openState = fxMarketOpen();
+    sim.timer = setInterval(() => {
+      const open = fxMarketOpen();
+      if (!open) { if (sim.openState !== false) { sim.openState = false; emit(); } return; }
+      if (sim.openState !== true) { sim.openState = true; emit(); }
+      stepOffsets(); emit();
+    }, sim.intervalMs);
   }
 
   function stopTicking() {
@@ -195,7 +249,7 @@
     if (!latest) return null;
     const baseRate = crossRate(latest.rates, major.from, major.to);
     if (baseRate == null) return null;
-    const rate = baseRate * (1 + (sim.enabled ? (sim.offsets[major.pair] || 0) : 0));
+    const rate = baseRate * (1 + ((sim.enabled && fxMarketOpen()) ? (sim.offsets[major.pair] || 0) : 0));
     let chg = null, spark = null;
     if (history && history.series) {
       const sFrom = history.series[major.from], sTo = history.series[major.to];
@@ -238,7 +292,7 @@
     return { quote, valueInQuote, usd, pip };
   }
 
-  const api = { CCY, MAJORS, refresh, setRange, getRange, onChange, getPair, convert, pipSize, pipValue, getLatest: () => latest, isLive: () => !!(latest && latest.live), startTicking, stopTicking, simActive, currentOffset, tickDirection };
+  const api = { CCY, MAJORS, refresh, setRange, getRange, onChange, getPair, convert, pipSize, pipValue, getLatest: () => latest, isLive: () => !!(latest && latest.live), startTicking, stopTicking, simActive, currentOffset, tickDirection, fxMarketOpen, fxReopenLabel, refreshCrypto, getCrypto, CRYPTO };
   root.FXLensFeeds = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

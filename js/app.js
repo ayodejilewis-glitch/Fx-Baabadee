@@ -152,12 +152,20 @@
     }).join("");
     $("snapshotTable").querySelector("tbody").innerHTML = rows || `<tr><td colspan="3" class="muted">Loading live rates…</td></tr>`;
     const l = F.getLatest();
-    if (l) $("snapUpdated").textContent = (l.live ? "🟢 live · " : "🟠 offline sample · ") + new Date(l.ts).toLocaleTimeString();
+    if (l) $("snapUpdated").textContent = (l.live ? "🟢 live · " : "🟠 offline sample · ") + new Date(l.ts).toLocaleTimeString() + (F.fxMarketOpen() ? "" : " · 🔒 FX closed");
   }
 
   /* ---------------- feeds ---------------- */
   function renderFeeds() {
-    const simOn = F.simActive();
+    const open = F.fxMarketOpen();
+    const banner = $("fxStatusBanner");
+    if (banner) {
+      if (!open) {
+        banner.className = "fx-banner closed";
+        banner.innerHTML = `🔒 <b>FX market closed</b> — weekend. The pairs board is frozen at the last reference rates; nothing is ticking in the real market. FX trading resumes ${F.fxReopenLabel()}. Crypto below trades 24/7.`;
+      } else { banner.className = "fx-banner hidden"; banner.innerHTML = ""; }
+    }
+    const simOn = F.simActive() && open;
     const grid = $("pairGrid");
     grid.innerHTML = F.MAJORS.map(m => {
       const p = F.getPair(m);
@@ -165,7 +173,7 @@
       const up = (p.chg || 0) >= 0;
       const dir = simOn ? F.tickDirection(m.pair) : 0;
       const tickCls = dir > 0 ? "tick-up" : dir < 0 ? "tick-down" : "";
-      const srcLabel = p.live ? (simOn ? "🟢 live · intraday ticks" : "🟢 live") : "🟠 offline sample";
+      const srcLabel = p.live ? (simOn ? "🟢 live · intraday ticks" : open ? "🟢 live" : "🔒 market closed · last reference") : "🟠 offline sample";
       return `<div class="pair-card">
         <div class="pair-top"><span class="pair-name">${m.pair}</span><span class="pair-chg ${up ? "pair-up" : "pair-down"}">${p.chg == null ? "" : (up ? "▲ +" : "▼ ") + p.chg.toFixed(2) + "%"}</span></div>
         <div class="pair-rate ${tickCls}">${p.rate.toFixed(m.pip)}</div>
@@ -193,10 +201,27 @@
     }).join("");
 
     const l = F.getLatest();
-    if (l) $("feedUpdated").textContent = (l.live ? "🟢 live anchor · " : "🟠 offline sample · ") + "ticks every 3s";
+    if (l) $("feedUpdated").textContent = !open ? "🔒 FX market closed · weekend" : (l.live ? "🟢 live anchor · " : "🟠 offline sample · ") + "ticks every 3s";
     const st = $("feedStatus");
-    st.classList.toggle("off", !(l && l.live));
-    st.innerHTML = `<span class="dot"></span> ${l && l.live ? "Live" : "Offline"}`;
+    st.classList.toggle("off", !(l && l.live) || !open);
+    st.innerHTML = `<span class="dot"></span> ${!(l && l.live) ? "Offline" : open ? "Live" : "FX Closed"}`;
+  }
+
+  function renderCrypto() {
+    const c = F.getCrypto();
+    const grid = $("cryptoGrid");
+    if (!grid) return;
+    if (!c || !c.list || !c.list.length) { grid.innerHTML = `<div class="empty-note muted">Crypto rates unavailable right now — will retry automatically.</div>`; return; }
+    const up2 = $("cryptoUpdated");
+    if (up2) up2.textContent = (c.live ? "🟢 live 24/7 · " : "🟠 last known · ") + "updated " + new Date(c.ts).toLocaleTimeString();
+    grid.innerHTML = c.list.map(x => {
+      const up = (x.chg24 || 0) >= 0;
+      return `<div class="pair-card">
+        <div class="pair-top"><span class="pair-name">${x.sym}</span><span class="pair-chg ${up ? "pair-up" : "pair-down"}">${x.chg24 == null ? "" : (up ? "▲ +" : "▼ ") + x.chg24.toFixed(2) + "%"}</span></div>
+        <div class="pair-rate">$${x.rate.toLocaleString(undefined, { maximumFractionDigits: x.dec })}</div>
+        <div class="small muted">🟢 live · trades weekends</div>
+      </div>`;
+    }).join("");
   }
 
   $("btnRefreshFeed").addEventListener("click", async () => {
@@ -610,6 +635,8 @@
     await F.refresh();
     CAL.refresh().then(() => { if (currentView === "calendar") renderCalendar(); });
     F.startTicking(3000);
+    F.refreshCrypto().then(renderCrypto);
+    setInterval(() => F.refreshCrypto().then(renderCrypto), 60 * 1000);
     F.onChange(() => {
       if (currentView === "feeds") renderFeeds();
       else if (currentView === "dashboard") renderSnapshot();
