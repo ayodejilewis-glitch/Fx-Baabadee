@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Imperium-FX — AI Forex Chart Analysis & Live Signals</title>
 <meta name="description" content="Upload a forex chart and get AI-powered BUY/SELL/HOLD recommendations with confidence levels, live rates, trading tools and an interactive assistant.">
-<link rel="stylesheet" href="css/styles.css?v=23">
+<link rel="stylesheet" href="css/styles.css?v=24">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
 </head>
 <body>
@@ -242,11 +242,14 @@
           <h3>📅 Events & Expert Analysis</h3>
           <div class="head-actions">
             <select id="calPeriod" class="mini-select" title="Period to review">
+              <option value="yesterday">Yesterday</option>
               <option value="today">Today</option>
               <option value="week" selected>This week</option>
+              <option value="lastweek">Last week</option>
               <option value="nextweek">Next week</option>
+              <option value="past30">Past 30 days</option>
               <option value="month">Next 30 days</option>
-              <option value="all">All listed</option>
+              <option value="all">All (full archive)</option>
             </select>
             <select id="calImpact" class="mini-select"><option>All</option><option>High</option><option>Medium</option><option>Low</option></select>
             <select id="calCurrency" class="mini-select"></select>
@@ -254,10 +257,10 @@
           </div>
         </div>
         <div class="table-wrap"><table class="table" id="calTable">
-          <thead><tr><th>When</th><th>CCY</th><th>Event</th><th>Impact</th><th>Forecast</th><th>Previous</th><th>Expert insight</th></tr></thead>
+          <thead><tr><th>When</th><th>CCY</th><th>Event</th><th>Impact</th><th>Forecast</th><th>Previous</th><th>Actual</th><th>Expert insight</th></tr></thead>
           <tbody></tbody>
         </table></div>
-        <div class="risk-note">📅 Times shown in your local timezone. Live feed: ForexFactory weekly calendar; fallback schedule marks estimated times with “≈” — always verify exact release times. Analysis is educational, not financial advice.</div>
+        <div class="risk-note">📅 Times shown in your local timezone. Live feed: ForexFactory weekly calendar (past periods are served from Imperium’s local archive of everything previously fetched, plus the estimated fallback schedule marked “≈”). The free feed publishes no “actual” values — the Actual column fills in whenever the source provides one; otherwise verify on ForexFactory. Analysis is educational, not financial advice.</div>
       </div>
     </section>
 
@@ -290,13 +293,13 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="js/analyzer.js?v=23"></script>
-<script src="js/feeds.js?v=23"></script>
-<script src="js/tools.js?v=23"></script>
-<script src="js/journal.js?v=23"></script>
-<script src="js/calendar.js?v=23"></script>
-<script src="js/chat.js?v=23"></script>
-<script src="js/vision.js?v=23"></script>
-<script src="js/app.js?v=23"></script>
+<script src="js/analyzer.js?v=24"></script>
+<script src="js/feeds.js?v=24"></script>
+<script src="js/tools.js?v=24"></script>
+<script src="js/journal.js?v=24"></script>
+<script src="js/calendar.js?v=24"></script>
+<script src="js/chat.js?v=24"></script>
+<script src="js/vision.js?v=24"></script>
+<script src="js/app.js?v=24"></script>
 </body>
 </html>

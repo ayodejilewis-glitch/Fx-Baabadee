@@ -646,22 +646,29 @@
     advEl.className = "advisory-" + adv.level.replace(/ /g, "");
     advEl.innerHTML = `<span class="advisory-badge">${adv.level}</span><br>${adv.text}${nextTxt}`;
 
-    const rows = CAL.getEvents({ impact, currency: ccy, period }).slice(0, 40);
-    $("calSource").textContent = (mode === "live" ? "🟢 live · ForexFactory weekly feed" : "🟠 curated schedule (live feed unreachable)") + " · " + rows.length + " event" + (rows.length === 1 ? "" : "s") + " in range";
+    const nowMs = Date.now();
+    const rows = CAL.getEvents({ impact, currency: ccy, period }).slice(0, 60);
+    const pastCount = rows.filter(e => e.date < nowMs).length;
+    $("calSource").textContent = (mode === "live" ? "🟢 live · ForexFactory weekly feed" : "🟠 curated schedule (live feed unreachable)") + " · " + rows.length + " event" + (rows.length === 1 ? "" : "s") + " in range" + (pastCount ? " · " + pastCount + " past" : "");
     $("calTable").querySelector("tbody").innerHTML = rows.length ? rows.map((e, i) => {
       const a = CAL.analyzeEvent(e);
       const approx = e.approx ? " ≈" : "";
-      return `<tr>
-        <td class="small">${fmtWhen(e.date)}${approx}</td>
+      const isPast = e.date < nowMs;
+      const whenCell = isPast
+        ? `<td class="small">${e.date.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })} · ${e.date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}<span class="countdown"> · past</span></td>`
+        : `<td class="small">${fmtWhen(e.date)}${approx}</td>`;
+      return `<tr${isPast ? ' style="opacity:.82"' : ""}>
+        ${whenCell}
         <td><b>${esc(e.currency)}</b></td>
         <td>${esc(e.title)}</td>
         <td class="impact-${esc(e.impact)}">${esc(e.impact)}</td>
         <td>${e.forecast ? esc(e.forecast) : "—"}</td>
         <td>${e.previous ? esc(e.previous) : "—"}</td>
+        <td>${e.actual ? `<b>${esc(e.actual)}</b>` : "—"}</td>
         <td><details class="insight"><summary>Expert brief<span class="vol-tag">Vol: ${a.vol}</span></summary>
           <b>Why it moves:</b> ${a.why}<br><br><b>How pros trade it:</b> ${a.trade}<br><br><b>Most affected:</b> ${a.pairs}<br><b>Typical move:</b> ${a.expect}</details></td>
       </tr>`;
-    }).join("") : `<tr><td colspan="7" class="muted" style="text-align:center;padding:18px">No upcoming events match the filters.</td></tr>`;
+    }).join("") : `<tr><td colspan="8" class="muted" style="text-align:center;padding:18px">No events match the filters — try a wider period.</td></tr>`;
   }
 
   function initCalendar() {

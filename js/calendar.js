@@ -1,7 +1,12 @@
 /* Imperium-FX — Economic Calendar with expert analysis
- * Primary source: ForexFactory weekly JSON feeds (this week + next week).
- * Fallback: a curated schedule generated from official central-bank dates and
- * recurring US release patterns (marked "≈" — verify exact times).
+ * Primary source: ForexFactory weekly JSON feed (this week; older "next/last
+ * week" feeds were retired by the provider). Fallback: a curated schedule
+ * generated from official central-bank dates and recurring US release patterns
+ * (marked "≈" — verify exact times), generated for last month, the current
+ * month and next month so past periods stay reviewable.
+ * Past review: every fetch is merged into a persistent local archive
+ * (localStorage) so previously seen events — impact, forecast, previous and
+ * actual when the source publishes one — remain available for past periods.
  * Every event carries an expert brief: why it moves markets, how pros trade
  * it, most-affected pairs, and an expected volatility rating.
  */
@@ -41,7 +46,7 @@
     const push = (date, currency, title, impact, approx) => ev.push({
       title, currency, date, impact, forecast: "", previous: "", approx: !!approx, source: "curated"
     });
-    for (const mOff of [0, 1]) {
+    for (const mOff of [-1, 0, 1]) {
       const ref = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + mOff, 1));
       const y = ref.getUTCFullYear(), m = ref.getUTCMonth();
 
@@ -65,11 +70,11 @@
     }
     FOMC_2026.forEach(s => {
       const d = new Date(s + "T19:00:00Z");
-      if (d >= now - 12 * 3600e3) push(d, "USD", "FOMC Statement & Rate Decision", "High", false);
+      if (d >= now - 45 * 864e5) push(d, "USD", "FOMC Statement & Rate Decision", "High", false);
     });
     ECB_DATES.forEach(s => {
       const d = new Date(s + "T13:15:00Z");
-      if (d >= now - 12 * 3600e3) push(d, "EUR", "ECB Monetary Policy Decision & Press Conference", "High", false);
+      if (d >= now - 45 * 864e5) push(d, "EUR", "ECB Monetary Policy Decision & Press Conference", "High", false);
     });
     return ev.sort((a, b) => a.date - b.date);
   }
@@ -95,6 +100,7 @@
       impact: impactMap[item.impact] || "Low",
       forecast: item.forecast || "",
       previous: item.previous || "",
+      actual: item.actual || "",
       approx: false,
       source: "ForexFactory"
     };
@@ -104,24 +110,76 @@
   let mode = "curated";
   let fetchedAt = null;
 
+  /* ---------------- persistent local archive ----------------
+   * Every fetched or curated event is merged into localStorage, deduped by
+   * currency + title + date. Over time this builds the past history the free
+   * feed no longer serves, so past days/months stay reviewable. If a record
+   * gains an "actual" value later, the archived copy is upgraded. */
+  const ARCHIVE_KEY = "fxlens_cal_archive_v1";
+  function normalizeEvent(e) {
+    return { title: e.title, currency: e.currency, date: new Date(e.date), impact: e.impact || "Low", forecast: e.forecast || "", previous: e.previous || "", actual: e.actual || "", approx: !!e.approx, source: e.source || "" };
+  }
+  function loadArchive() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(ARCHIVE_KEY)) || [];
+      return arr.filter(r => r && r.title && r.date).map(r => Object.assign({}, r, { date: new Date(r.date) })).filter(r => !isNaN(r.date));
+    } catch (e) { return []; }
+  }
+  function saveArchive(list) {
+    try {
+      localStorage.setItem(ARCHIVE_KEY, JSON.stringify(list.slice(-3000).map(e => Object.assign({}, e, { date: new Date(e.date).toISOString() }))));
+    } catch (e) { /* storage full or unavailable */ }
+  }
+  function mergeArchive(list) {
+    const arch = loadArchive();
+    const idx = new Map(arch.map((e, i) => [e.currency + "|" + e.title + "|" + new Date(e.date).toISOString(), i]));
+    (list || []).forEach(raw => {
+      if (!raw || !raw.title || isNaN(new Date(raw.date))) return;
+      const e = normalizeEvent(raw);
+      const k = e.currency + "|" + e.title + "|" + e.date.toISOString();
+      const at = idx.get(k);
+      if (at === undefined) { idx.set(k, arch.length); arch.push(e); }
+      else if (!arch[at].actual && e.actual) arch[at] = e;
+    });
+    arch.sort((a, b) => a.date - b.date);
+    saveArchive(arch);
+    return arch;
+  }
+  function archiveEvents() { return loadArchive(); }
+  function clearArchive() { try { localStorage.removeItem(ARCHIVE_KEY); } catch (e) {} }
+
+  function unionEvents() {
+    const seen = new Set();
+    const out = [];
+    events.concat(loadArchive()).forEach(e => {
+      if (!e || !e.title || isNaN(new Date(e.date))) return;
+      const k = e.currency + "|" + e.title + "|" + new Date(e.date).toISOString();
+      if (seen.has(k)) return;
+      seen.add(k); out.push(e);
+    });
+    return out.sort((a, b) => a.date - b.date);
+  }
+
   async function refresh() {
     const now = new Date();
     try {
-      const [a, b] = await Promise.allSettled([
+      const settled = await Promise.allSettled([
         fetchJSON(`${FF_BASE}/ff_calendar_thisweek.json`),
-        fetchJSON(`${FF_BASE}/ff_calendar_nextweek.json`)
+        fetchJSON(`${FF_BASE}/ff_calendar_nextweek.json`),
+        fetchJSON(`${FF_BASE}/ff_calendar_lastweek.json`)
       ]);
-      const raw = [].concat(a.status === "fulfilled" && Array.isArray(a.value) ? a.value : [],
-                            b.status === "fulfilled" && Array.isArray(b.value) ? b.value : []);
+      const raw = [].concat(...settled.map(r => r.status === "fulfilled" && Array.isArray(r.value) ? r.value : []));
       if (raw.length >= 10) {
         events = raw.map(parseFF).filter(e => !isNaN(e.date)).sort((x, y) => x.date - y.date);
         mode = "live"; fetchedAt = new Date();
+        mergeArchive(events);
         return events;
       }
       throw new Error("feed too small");
     } catch (e) {
       events = curatedEvents(now);
       mode = "curated"; fetchedAt = new Date();
+      mergeArchive(events);
       return events;
     }
   }
@@ -133,9 +191,12 @@
     const dayStart = x => { const t = new Date(x); t.setHours(0, 0, 0, 0); return t; };
     const addDays = (x, n) => { const t = new Date(x); t.setDate(t.getDate() + n); return t; };
     const today = dayStart(d);
+    if (period === "yesterday") return [addDays(today, -1), today];
     if (period === "today") return [today, addDays(today, 1)];
+    if (period === "past30") return [addDays(today, -30), addDays(today, 1)];
     const dow = (today.getDay() + 6) % 7;
     const monday = addDays(today, -dow);
+    if (period === "lastweek") return [addDays(monday, -7), monday];
     if (period === "week") return [monday, addDays(monday, 7)];
     if (period === "nextweek") return [addDays(monday, 7), addDays(monday, 14)];
     if (period === "month") return [today, addDays(today, 30)];
@@ -144,7 +205,7 @@
 
   function getEvents(filter) {
     filter = filter || {};
-    let out = events;
+    let out = unionEvents();
     if (filter.impact && filter.impact !== "All") out = out.filter(e => e.impact === filter.impact);
     if (filter.currency && filter.currency !== "All") out = out.filter(e => e.currency === filter.currency);
     if (filter.period) {
@@ -292,7 +353,7 @@
     return { level, text, high, medium: med, next, count: ahead.length };
   }
 
-  const api = { refresh, getEvents, getMode, analyzeEvent, dayAdvisory, fmtCountdown, curatedEvents, CCYS, periodBounds, getEventsAt: fetched => fetched };
+  const api = { refresh, getEvents, getMode, analyzeEvent, dayAdvisory, fmtCountdown, curatedEvents, CCYS, periodBounds, archiveEvents, mergeArchive, clearArchive, getEventsAt: fetched => fetched };
   root.FXLensCalendar = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

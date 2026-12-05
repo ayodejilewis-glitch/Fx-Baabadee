@@ -115,3 +115,69 @@ test("periodBounds: 30-day window crosses the month boundary; all is open", () =
   assert.equal(b.getDate(), 4);
   assert.equal(C.periodBounds("all", now), null);
 });
+
+test("archive: merge dedups and upgrades records when actual arrives", () => {
+  const store = {};
+  const fakeLS = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+  const origLS = globalThis.localStorage;
+  globalThis.localStorage = fakeLS;
+  try {
+    C.clearArchive();
+    const d = "2026-12-02T13:30:00.000Z";
+    C.mergeArchive([{ title: "CPI y/y (US inflation)", currency: "USD", date: new Date(d), impact: "High", forecast: "3.1%", previous: "3.0%" }]);
+    C.mergeArchive([{ title: "CPI y/y (US inflation)", currency: "USD", date: new Date(d), impact: "High", forecast: "3.1%", previous: "3.0%", actual: "3.2%" }]);
+    const arch = C.archiveEvents();
+    assert.equal(arch.length, 1, "dedup by currency+title+date");
+    assert.equal(arch[0].actual, "3.2%", "actual upgrades the archived record");
+    assert.equal(arch[0].date.toISOString(), d);
+  } finally { globalThis.localStorage = origLS; }
+});
+
+test("getEvents period 'lastweek' and 'past30' reach into archived past events", () => {
+  const store = {};
+  const fakeLS = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+  const origLS = globalThis.localStorage;
+  globalThis.localStorage = fakeLS;
+  try {
+    C.clearArchive();
+    const now = new Date(2026, 11, 5, 12, 0); // Saturday Dec 5 2026 local
+    C.mergeArchive([
+      { title: "Old release", currency: "USD", date: new Date(2026, 10, 24, 13, 30), impact: "High", forecast: "1", previous: "2" },
+      { title: "Last-week release", currency: "EUR", date: new Date(2026, 10, 26, 13, 30), impact: "High", forecast: "1", previous: "2" },
+      { title: "This-week release", currency: "USD", date: new Date(2026, 11, 4, 13, 30), impact: "Medium", forecast: "1", previous: "2" },
+      { title: "Future release", currency: "USD", date: new Date(2026, 11, 20, 13, 30), impact: "Low", forecast: "1", previous: "2" }
+    ]);
+    const lw = C.getEvents({ period: "lastweek" });
+    assert.ok(lw.some(e => e.title === "Last-week release"), "last week event found");
+    assert.ok(!lw.some(e => e.title === "This-week release"), "this-week excluded from lastweek");
+    const p30 = C.getEvents({ period: "past30" });
+    assert.ok(p30.some(e => e.title === "Old release"), "30-day window includes month-old event");
+    assert.ok(p30.some(e => e.title === "Last-week release"), "last-week event inside 30-day window");
+    assert.ok(p30.some(e => e.title === "This-week release"), "this-week event inside 30-day window");
+    assert.ok(!p30.some(e => e.title === "Future release"), "past30 window excludes far-future events");
+  } finally { globalThis.localStorage = origLS; }
+});
+
+test("periodBounds: lastweek, yesterday and past30", () => {
+  const now = new Date(2026, 11, 5, 15, 0); // Saturday
+  const [la, lb] = C.periodBounds("lastweek", now);
+  assert.equal(la.getDate(), 23);
+  assert.equal(la.getMonth(), 10);
+  assert.equal(lb.getDate(), 30);
+  const [ya, yb] = C.periodBounds("yesterday", now);
+  assert.equal(ya.getDate(), 4);
+  assert.equal(yb.getDate(), 5);
+  const [pa, pb] = C.periodBounds("past30", now);
+  assert.equal(pa.getDate(), 5);
+  assert.equal(pa.getMonth(), 10);
+  assert.equal(pb.getDate(), 6);
+});
+
+test("curated schedule now covers the past month for review", () => {
+  const now = new Date(2026, 11, 5, 12, 0);
+  const ev = C.curatedEvents(now);
+  const nov = ev.filter(e => e.date.getMonth() === 10 && e.date.getFullYear() === 2026);
+  assert.ok(nov.length >= 5, `expected past-month curated events, got ${nov.length}`);
+  const fomcOct = ev.find(e => /FOMC/.test(e.title) && e.date.getUTCMonth() === 9);
+  assert.ok(fomcOct, "Oct 28 2026 FOMC (45-day lookback) included");
+});
