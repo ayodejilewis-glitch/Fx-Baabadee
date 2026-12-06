@@ -626,8 +626,11 @@
       }
       const band = conf >= 70 ? "70%+" : conf >= 60 ? "60–69%" : "50–59%";
       const b = cal.bands.find(x => x.band === band);
-      const p = b && b.n ? (b.dirHits + 8 * cal.overall) / (b.n + 8) : cal.overall; // smoothed toward the pair's overall rate
-      el.innerHTML = "🎯 Calibrated odds — on " + esc(pairKey.toUpperCase()) + " daily history, <b>" + Math.round(p * 100) + "%</b> of signals in the " + esc(band) + " band were directionally right 10 days later (measured on " + (b ? b.n : cal.total) + " signals). The confidence ring reflects chart strength; this line is what it delivered.";
+      const measured = b && b.n > 0;
+      const p = measured ? (b.dirHits + 8 * cal.overall) / (b.n + 8) : cal.overall; // smoothed toward the pair's overall rate
+      el.innerHTML = measured
+        ? "🎯 Calibrated odds — on " + esc(pairKey.toUpperCase()) + " daily history, <b>" + Math.round(p * 100) + "%</b> of signals in the " + esc(band) + " band were directionally right 10 days later (measured on " + b.n + " signals). The confidence ring reflects chart strength; this line is what it delivered."
+        : "🎯 Calibrated odds — the " + esc(band) + " band has <b>no measured history</b> on " + esc(pairKey.toUpperCase()) + " yet (0 signals), so the pair-wide rate of <b>" + Math.round(p * 100) + "%</b> is shown instead. Run the Backtest Lab for this pair to build the band's own record.";
       el.classList.remove("hidden");
     }).catch(() => { /* calibration is supplementary — stay silent on failure */ });
   }
@@ -766,7 +769,7 @@
     if (pro && pro.model && pro.model.enabled) {
       const prPct = Math.round(pro.model.prob * 100);
       html += pro.model.veto
-        ? `<div class="pro-veto">\u{1F916} <b>Model veto:</b> the walk-forward model (trained on this pair's own 2-year history, ${pro.model.samples || "?"} samples) reads 10-day direction <b>${prPct}% ${prPct >= 50 ? "up" : "down"}</b>, against this call — verdict downgraded to HOLD. <span class="muted">Model-agreed signals measured 54.6% directional vs 47.4% for the stack without it (strict walk-forward, 10 majors).</span></div>`
+        ? `<div class="pro-veto">\u{1F916} <b>Model veto:</b> your chart read <b>${esc(pro.model.call || "—")}</b>, but the walk-forward model (trained on this pair's own 2-year history, ${pro.model.samples || "?"} samples) reads 10-day direction <b>${prPct}% ${prPct >= 50 ? "up" : "down"}</b> — the other side — so the verdict is HOLD. <span class="muted">Model-agreed signals measured 54.6% directional vs 47.4% for the stack without it (strict walk-forward, 10 majors). A HOLD is a position: the measured edge here is against the chart.</span></div>`
         : `<div class="pro-pass">\u{1F916} <b>Model check \u2713</b> — the walk-forward model (${pro.model.samples || "?"} samples) reads 10-day direction ${prPct}% ${prPct >= 50 ? "up" : "down"}, in line with this call.</div>`;
     }
     if (pro && pro.event.enabled) {

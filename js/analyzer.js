@@ -381,6 +381,7 @@
     const halfTotal = scoreSignal(computeIndicators(halfPts)).total;
     const conflicted = action !== "HOLD" && Math.abs(halfTotal) >= 8 && Math.sign(halfTotal) !== Math.sign(total);
     if (conflicted) { action = "HOLD"; tone = "neutral"; }
+    const preFilterCall = action; // what the chart itself read, before any pro-filter veto
 
     /* Pro filters (optional, wired from the app toggle): multi-timeframe
      * confluence — a 120-day daily-trend veto at gate ±8, the exact thresholds
@@ -445,7 +446,7 @@
         const modelUp = meta.model.prob > 0.5;
         const mVeto = (action === "BUY") !== modelUp;
         pro.model = { enabled: true, prob: Math.round(meta.model.prob * 1000) / 1000,
-          samples: meta.model.n || null, veto: mVeto };
+          samples: meta.model.n || null, veto: mVeto, call: preFilterCall };
         if (mVeto) { action = "HOLD"; tone = "neutral"; }
       }
       if (meta.eventDays != null) {
@@ -543,7 +544,7 @@ let conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, 
       if (pro.model && pro.model.enabled) {
         const prPct = Math.round(pro.model.prob * 100);
         narrative += pro.model.veto
-          ? `\n\n\u{1F916} MODEL VETO \u2014 the walk-forward model (trained on this pair's own 2-year history, ${pro.model.samples || "?"} samples) puts 10-day direction at ${prPct}% ${prPct >= 50 ? "up" : "down"}, against this call. Signals the model contradicts underperformed in strict walk-forward measurement (54.6% for model-agreed vs 47.4% for the stack without it) \u2014 verdict downgraded to HOLD.`
+          ? `\n\n\u{1F916} MODEL VETO \u2014 your chart read ${preFilterCall}, but the walk-forward model (trained on this pair's own 2-year history, ${pro.model.samples || "?"} samples) puts 10-day direction at ${prPct}% ${prPct >= 50 ? "up" : "down"} \u2014 the other side. Signals the model contradicts underperformed in strict walk-forward measurement (54.6% for model-agreed vs 47.4% for the stack without it) \u2014 verdict downgraded to HOLD: the measured edge here is against the chart, so standing aside is the position.`
           : `\n\n\u{1F916} MODEL CHECK \u2713 \u2014 the walk-forward model (${pro.model.samples || "?"} samples) reads 10-day direction at ${prPct}% ${prPct >= 50 ? "up" : "down"}, in line with this call.`;
       }
       if (pro.event.enabled) {
@@ -560,6 +561,7 @@ let conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, 
 
     return {
       action, tone, score: total, parts, confidence: conf, pro, gate, pairGate,
+      heldCall: action === "HOLD" && preFilterCall !== "HOLD" ? preFilterCall : null,
       indicators: {
         rsi: Math.round(ind.rsi * 10) / 10,
         structure: ind.structure.label,

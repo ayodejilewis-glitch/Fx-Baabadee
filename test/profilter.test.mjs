@@ -325,3 +325,17 @@ test("model: absent or null probability leaves the signal untouched", () => {
   assert.notEqual(r.action, "HOLD");
   assert.ok(r.pro && r.pro.model && !r.pro.model.enabled);
 });
+
+test("heldCall: a vetoed verdict reports the chart's pre-filter call", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, {
+    proFilters: true, model: { prob: 0.18, n: 470 }
+  }));
+  assert.ok(!r.error, r.error || "");
+  assert.equal(r.action, "HOLD");
+  assert.equal(r.heldCall, "BUY");
+  const r2 = A.analyzeChart(img, Object.assign({}, BASE_META, {
+    proFilters: true, model: { prob: 0.82, n: 470 }
+  }));
+  assert.equal(r2.heldCall, null, "no heldCall when the signal stands");
+});
