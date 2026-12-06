@@ -548,7 +548,7 @@
     if (!out) return;
     aiEnsembleRunning = true;
     out.classList.remove("hidden");
-    out.innerHTML = `<div class="muted small">🤝 AI ensemble: the vision model is reading this chart (one API call)…</div>`;
+    out.innerHTML = `<div class="muted small">🤝 AI ensemble: the vision model is reading this chart (one API call — thinking models can take up to ~2 minutes on the free tier)…</div>`;
     AV.analyzeImage(uploadedImg.src, meta).then(v => {
       v.status = AV.ensembleStatus(r.action, v);
       renderAIOpinion(v, r);

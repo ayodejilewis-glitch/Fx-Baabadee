@@ -114,3 +114,10 @@ test("aivision: Gemini thinking is throttled to low (3.8 Flash defaults to HIGH 
   assert.equal(AV.PROVIDERS.gemini.extra.reasoning_effort, "low");
   assert.equal(AV.PROVIDERS.mistral.extra, undefined);
 });
+
+test("aivision: vision payload sanity - token headroom for thinking models + downscale helper exists", () => {
+  assert.equal(AV.PROVIDERS.gemini.maxTokens, 4000);
+  assert.equal(typeof AV.maybeDownscale, "function");
+  // in Node (no DOM) the helper passes data through unchanged
+  return AV.maybeDownscale("data:image/png;base64,AAA").then(d => assert.equal(d, "data:image/png;base64,AAA"));
+});

@@ -47,6 +47,7 @@
        * reasoning_effort; "low" keeps latency sane (reasoning cannot be fully
        * disabled on Gemini 3/4 models). */
       extra: { reasoning_effort: "low" },
+      maxTokens: 4000,   // thinking tokens count toward max_tokens; 700 can be exhausted by reasoning alone
       image: url => ({ type: "image_url", image_url: { url } })
     }
   };
@@ -119,6 +120,32 @@
     } finally { if (timer) clearTimeout(timer); }
   }
 
+  /* Large screenshots mean a multi-MB base64 payload -> slow uploads and slow
+   * vision processing on free tiers. Downscale to maxDim on the longest edge
+   * (JPEG q0.85) once the payload is big; charts stay perfectly readable. */
+  function maybeDownscale(dataUrl, maxDim) {
+    return new Promise(resolve => {
+      try {
+        if (!dataUrl || dataUrl.length < 400000) { resolve(dataUrl); return; }
+        if (typeof document === "undefined" || !document.createElement) { resolve(dataUrl); return; }
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const scale = Math.min(1, (maxDim || 1400) / Math.max(img.width || 1, img.height || 1));
+            if (scale >= 1) { resolve(dataUrl); return; }
+            const cv = document.createElement("canvas");
+            cv.width = Math.max(1, Math.round(img.width * scale));
+            cv.height = Math.max(1, Math.round(img.height * scale));
+            cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+            resolve(cv.toDataURL("image/jpeg", 0.85));
+          } catch (e) { resolve(dataUrl); }
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      } catch (e) { resolve(dataUrl); }
+    });
+  }
+
   function parseVerdict(text) {
     if (!text) throw new Error("Empty response from model");
     const start = text.indexOf("{"), end = text.lastIndexOf("}");
@@ -169,6 +196,7 @@
     const apiKey = getKey();
     if (!apiKey) throw new Error("No AI key set \u2014 add one in the AI second-opinion box (free Gemini key at aistudio.google.com; Mistral now requires paid billing for API access), or skip this step.");
     if (!dataUrl || !/^data:image\//.test(dataUrl)) throw new Error("No chart image available \u2014 upload a chart first.");
+    dataUrl = await maybeDownscale(dataUrl, 1400);
     const prov = PROVIDERS[getProvider()];
     const metaTxt = meta && (meta.pair || meta.assumedPairKey || meta.timeframe)
       ? " Chart context: " + [meta.pair || meta.assumedPairKey || "", meta.timeframe || "", meta.currentPrice != null ? "current price " + meta.currentPrice : ""].filter(Boolean).join(", ") + "."
@@ -176,7 +204,7 @@
     const body = {
       model: resolveModel(),
       temperature: 0.2,
-      max_tokens: 700,
+      max_tokens: prov.maxTokens || 700,
       messages: [{
         role: "user",
         content: [
@@ -192,11 +220,11 @@
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
         body: JSON.stringify(body)
-      }, 120000);
+      }, 180000);
     } catch (err) {
       const msg = String(err && err.message || "");
       if (/abort/i.test(msg) || (err && err.name === "AbortError")) {
-        throw new Error("The vision model didn\u2019t respond within 120s (thinking models and free-tier queues can be slow) \u2014 try again, or set the Model field to a faster id like gemini-3.5-flash-lite.");
+        throw new Error("The vision model didn\u2019t respond within 180s (thinking models and free-tier queues can be slow) \u2014 try again, or set the Model field to a faster id like gemini-3.5-flash-lite.");
       }
       if (/failed to fetch|networkerror|load failed/i.test(msg)) {
         throw new Error("Could not reach " + prov.url.replace(/^https:\/\/([^/]+).*/, "$1") + " from the browser. This is a page/network/extension issue, not a key problem: 1) hard-refresh the app (Ctrl+Shift+R) so the page's security policy is current, 2) disable ad/privacy extensions for this site, 3) check the network isn't blocking the provider, 4) use the Test connection button to re-check.");
@@ -219,7 +247,7 @@
     return verdict;
   }
 
-  const api = { PROVIDERS, RETIRED, resolveModel, getKey, setKey, getProvider, setProvider, getModel, setModel, hasKey, getEnsemble, setEnsemble, ensembleStatus, analyzeImage, testConnection, parseVerdict, PROMPT };
+  const api = { PROVIDERS, RETIRED, resolveModel, getKey, setKey, getProvider, setProvider, getModel, setModel, hasKey, getEnsemble, setEnsemble, ensembleStatus, analyzeImage, testConnection, maybeDownscale, parseVerdict, PROMPT };
   root.FXLensAIVision = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
