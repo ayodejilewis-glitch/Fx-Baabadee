@@ -169,3 +169,15 @@ test("backtest: calibrationVerdict thresholds", () => {
   assert.equal(mk(20, 18, 70), "underconfident");  // 90% vs 70%
   assert.equal(mk(20, 6, 50), "overconfident");    // 30% vs 50% claim, gap -0.20 <= -0.15
 });
+
+test("deliveryVerdict: gate classifier thresholds", () => {
+  assert.equal(B.deliveryVerdict(0.95, 20), "pass");
+  assert.equal(B.deliveryVerdict(0.9, 8), "pass");
+  assert.equal(B.deliveryVerdict(0.89, 30), "close");
+  assert.equal(B.deliveryVerdict(0.75, 10), "close");
+  assert.equal(B.deliveryVerdict(0.74, 10), "low");
+  assert.equal(B.deliveryVerdict(0.5, 20), "low");
+  assert.equal(B.deliveryVerdict(1.0, 7), "unmeasured");   // n < 8
+  assert.equal(B.deliveryVerdict(null, 0), "unmeasured");
+  assert.equal(B.deliveryVerdict(undefined, 0), "unmeasured");
+});

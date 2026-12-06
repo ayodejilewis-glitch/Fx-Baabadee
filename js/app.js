@@ -140,6 +140,34 @@
       (r.narrative ? `<div class="sig-narrative">${esc(r.narrative)}</div>` : `<div class="muted small">Full analysis text was not stored for this older record — re-analyze to snapshot it.</div>`);
   }
 
+  /* ---- 🎯 90% gate report: every pair x confidence band, colored by measured delivery ---- */
+  let gateReportSeq = 0;
+
+  function renderGateReport() {
+    const el = $("gateReport");
+    if (!el || !BT || !F || !F.MAJORS) return;
+    const seq = ++gateReportSeq;
+    const pairs = F.MAJORS;
+    el.innerHTML = `<div class="muted small">🎯 Measuring ~1 year of history for ${pairs.length} pairs — same engine as the Backtest Lab (cached 24h)…</div>`;
+    const jobs = pairs.map(m => pairCalibration(m.pair).then(cal => ({ pair: m.pair, cal })).catch(() => ({ pair: m.pair, cal: null })));
+    Promise.all(jobs).then(rows => {
+      if (seq !== gateReportSeq) return; // a newer render superseded this one
+      let passCount = 0;
+      const body = rows.map(r => {
+        const cells = ["50–59%", "60–69%", "70%+"].map(band => {
+          const b = r.cal && r.cal.bands ? r.cal.bands.find(x => x.band === band) : null;
+          const v = BT.deliveryVerdict(b ? b.dirRate : null, b ? b.n : 0);
+          if (v === "pass") passCount++;
+          const pct = b && b.dirRate != null ? Math.round(b.dirRate * 100) + "%" : "—";
+          return `<td class="gate-cell gate-${v}">${pct}<span class="gate-n">n=${b ? b.n : 0}</span></td>`;
+        }).join("");
+        return `<tr><td><b>${esc(r.pair)}</b></td>${cells}</tr>`;
+      }).join("");
+      el.innerHTML = `<div class="table-wrap"><table class="table gate-table"><thead><tr><th>Pair</th><th>50–59%</th><th>60–69%</th><th>70%+</th></tr></thead><tbody>${body}</tbody></table></div>` +
+        `<div class="muted small" style="margin-top:6px">Each cell: measured directional accuracy (price on the signaled side 10 days later) over ~1 year of that pair's history. <b class="gate-pass-txt">Green ≥90%</b> passes the 90% delivery gate · amber 75–89% · red &lt;75% · grey = unmeasured (fewer than 8 signals on this window). <b>${passCount} of ${rows.length * 3}</b> band-pairs pass right now${passCount ? "" : " — with the gate on, signals resume automatically when a band crosses 90%"}.</div>`;
+    });
+  }
+
   function renderDashboard() {
     const s = J.stats();
     $("statSignals").textContent = J.signalLog().length;
@@ -171,6 +199,7 @@
       rs.innerHTML = `No signals yet — upload a chart in <b>AI Chart Analysis</b> to get your first BUY/SELL call with confidence.`;
     }
     renderSnapshot();
+    renderGateReport();
   }
 
   function sparkSVG(values, up) {

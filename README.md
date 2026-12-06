@@ -25,7 +25,7 @@ A self-contained forex analysis web app — upload a chart screenshot and get an
 | **💬 AI Assistant** | Interactive chat: `"analyze GBPJPY"`, `"convert 500 usd to eur"`, `"position size 10000 risk 1 entry 1.0850 stop 1.0800"`, `"market sessions"`, `"my stats"`, `"explain confidence"`, `"this week's events"` — with quick-reply chips. |
 | **🧰 Trading Tools** | Position size calculator (live pip values), pip value & P/L calculator, risk:reward evaluator, currency converter, live market-sessions clock. |
 | **📓 Trading Journal** | Log trades, auto-computed P/L from live rates, win rate, profit factor. |
-| **📊 Dashboard** | **Clickable signal history** — every past signal stores its full verdict snapshot (entry/stop/TPs in pips, confidence, mode, narrative) and can be reopened for review; journal stats, market snapshot, quick actions. |
+| **📊 Dashboard** | **Clickable signal history** — every past signal stores its full verdict snapshot (entry/stop/TPs in pips, confidence, mode, narrative) and can be reopened for review; journal stats, market snapshot, quick actions — plus the 🎯 **90% Delivery Gate Report**: all 10 pairs × 3 confidence bands measured on ~1 year of history, colored by delivery, so you can see at a glance which pairs could pass the gate today. |
 
 ## Measured results, not promises
 

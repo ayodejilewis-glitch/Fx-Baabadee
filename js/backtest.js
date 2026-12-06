@@ -268,6 +268,16 @@
     return "underconfident";
   }
 
+  /* 90% delivery gate classifier, shared by the dashboard gate report and the
+   * lab card: pass (>=90% measured directional, n>=8), close (75-89%), low
+   * (<75%), unmeasured (fewer than 8 samples or no data). */
+  function deliveryVerdict(dirRate, n) {
+    if (dirRate == null || !(n >= 8)) return "unmeasured";
+    if (dirRate >= 0.9) return "pass";
+    if (dirRate >= 0.75) return "close";
+    return "low";
+  }
+
   function calibrationFromTrades(trades) {
     const bands = CAL_BANDS.map(band => {
       const list = trades.filter(t => t.band === band);
@@ -418,7 +428,7 @@
     };
   }
 
-  const api = { simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict, resolveAtOHLC, runIntraday };
+  const api = { deliveryVerdict, simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict, resolveAtOHLC, runIntraday };
   root.FXLensBacktest = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -271,3 +271,14 @@ details.risk-note[open] > summary { margin-bottom: 8px; }
 #proNote .pro-veto { color: #f87171; border-color: rgba(239,68,68,.35); background: rgba(239,68,68,.07); }
 #proNote .pro-warn { color: #fbbf24; border-color: rgba(245,158,11,.35); background: rgba(245,158,11,.07); }
 #proNote .pro-pass { color: #4ade80; border-color: rgba(34,197,94,.3); background: rgba(34,197,94,.06); }
+
+/* ------- 90% delivery gate report ------- */
+.gate-table td, .gate-table th { text-align: center; }
+.gate-table td:first-child, .gate-table th:first-child { text-align: left; }
+.gate-cell { font-weight: 700; border-radius: 6px; }
+.gate-cell .gate-n { display: block; font-size: 10px; font-weight: 400; opacity: .75; }
+.gate-pass { color: #4ade80; background: rgba(34,197,94,.12); }
+.gate-close { color: #fbbf24; background: rgba(245,158,11,.10); }
+.gate-low { color: #f87171; background: rgba(239,68,68,.10); }
+.gate-unmeasured { color: #94a3b8; background: rgba(148,163,184,.08); }
+.gate-pass-txt { color: #4ade80; }
