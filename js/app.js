@@ -584,6 +584,33 @@
       if (AV.hasKey() && lastResult && uploadedImg && AV.getEnsemble()) maybeRunEnsemble(lastResult, lastMeta);
     });
     $("btnAiClear").addEventListener("click", () => { AV.setKey(""); refresh(); toast("AI key cleared from this browser", 4000); });
+    // Layer-classified connectivity probe: distinguishes page/extension/network
+    // blocks from key and billing problems instead of a bare "Failed to fetch".
+    const ts = $("aiTestStatus");
+    $("btnAiTest").addEventListener("click", async () => {
+      if (!ts) return;
+      $("btnAiTest").disabled = true;
+      ts.textContent = "⏳ testing…";
+      try {
+        const res = await AV.testConnection();
+        if (res.ok) {
+          ts.innerHTML = `✅ ${esc(res.detail)}`;
+          toast("AI connection OK — the ensemble is ready", 4000);
+        } else if (res.layer === "network") {
+          ts.innerHTML = `⚠️ <b>Blocked before reaching the provider.</b> Hard-refresh this page (Ctrl+Shift+R), disable ad/privacy extensions for this site, then test again. Detail: ${esc(res.detail)}`;
+        } else if (res.layer === "key") {
+          ts.innerHTML = `⚠️ Key rejected: ${esc(res.detail)} — re-paste the correct key for the selected provider.`;
+        } else if (res.layer === "billing") {
+          ts.innerHTML = `⚠️ Plan has no API access: ${esc(res.detail)}`;
+        } else {
+          ts.innerHTML = `⚠️ ${esc(res.detail)}`;
+        }
+      } catch (e) {
+        ts.textContent = "⚠️ test failed: " + e.message;
+      } finally {
+        $("btnAiTest").disabled = false;
+      }
+    });
     $("btnAiOpinion").addEventListener("click", async () => {
       const out = $("aiOpinion");
       if (!uploadedImg || !lastResult) { toast("Analyze a chart first, then ask for a second opinion.", 5000); return; }

@@ -129,6 +129,29 @@
     };
   }
 
+  /* Tiny text-only probe used by the "Test connection" button. Classifies the
+   * failure LAYER: network/CSP/extension block vs auth vs billing vs success. */
+  async function testConnection() {
+    const apiKey = getKey();
+    if (!apiKey) return { ok: false, layer: "key", detail: "No key saved in this browser yet." };
+    const prov = PROVIDERS[getProvider()];
+    try {
+      const j = await fetchJSON(prov.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
+        body: JSON.stringify({ model: resolveModel(), messages: [{ role: "user", content: "Reply with the single word OK." }], max_tokens: 5 })
+      }, 20000);
+      const ok = !!(j && j.choices && j.choices[0]);
+      return { ok, layer: ok ? "success" : "parse", detail: ok ? "Provider reachable and key accepted (" + prov.url.replace(/^https:\/\/([^/]+).*/, "$1") + ", model " + resolveModel() + ")." : "Reachable but unexpected response shape." };
+    } catch (err) {
+      const msg = String(err && err.message || "");
+      if (/failed to fetch|networkerror|load failed|abort/i.test(msg)) return { ok: false, layer: "network", detail: msg };
+      if (/HTTP 401/.test(msg)) return { ok: false, layer: "key", detail: msg };
+      if (/HTTP 402/.test(msg)) return { ok: false, layer: "billing", detail: msg };
+      return { ok: false, layer: "http", detail: msg };
+    }
+  }
+
   async function analyzeImage(dataUrl, meta) {
     const apiKey = getKey();
     if (!apiKey) throw new Error("No AI key set \u2014 add one in the AI second-opinion box (free Gemini key at aistudio.google.com; Mistral now requires paid billing for API access), or skip this step.");
@@ -158,6 +181,9 @@
       });
     } catch (err) {
       const msg = String(err && err.message || "");
+      if (/failed to fetch|networkerror|load failed/i.test(msg)) {
+        throw new Error("Could not reach " + prov.url.replace(/^https:\/\/([^/]+).*/, "$1") + " from the browser. This is a page/network/extension issue, not a key problem: 1) hard-refresh the app (Ctrl+Shift+R) so the page's security policy is current, 2) disable ad/privacy extensions for this site, 3) check the network isn't blocking the provider, 4) use the Test connection button to re-check.");
+      }
       if (/HTTP 400/.test(msg) && /invalid model|invalid_model/i.test(msg)) {
         throw new Error(msg + " \u2014 this model was retired by the provider. Clear the Model field to use the current default (" + prov.defaultModel + "), or paste a current model id from the provider's docs.");
       }
@@ -173,7 +199,7 @@
     return verdict;
   }
 
-  const api = { PROVIDERS, RETIRED, resolveModel, getKey, setKey, getProvider, setProvider, getModel, setModel, hasKey, getEnsemble, setEnsemble, ensembleStatus, analyzeImage, parseVerdict, PROMPT };
+  const api = { PROVIDERS, RETIRED, resolveModel, getKey, setKey, getProvider, setProvider, getModel, setModel, hasKey, getEnsemble, setEnsemble, ensembleStatus, analyzeImage, testConnection, parseVerdict, PROMPT };
   root.FXLensAIVision = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

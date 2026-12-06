@@ -99,3 +99,9 @@ test("aivision: Gemini provider exists as the free-tier path (Mistral free API t
   // same OpenAI-compatible image part shape as the OpenAI provider
   assert.deepEqual(AV.PROVIDERS.gemini.image("data:image/png;base64,AAA"), { type: "image_url", image_url: { url: "data:image/png;base64,AAA" } });
 });
+
+test("aivision: testConnection refuses gracefully without a key", async () => {
+  const res = await AV.testConnection();
+  assert.equal(res.ok, false);
+  assert.equal(res.layer, "key");
+});
