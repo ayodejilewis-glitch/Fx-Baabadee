@@ -42,6 +42,11 @@
        * get HTTP 404). The documented free-tier replacement is gemini-3.8-flash
        * (vision-capable). Verified against aistudio.google.com/docs/changelog. */
       defaultModel: "gemini-3.8-flash",
+      /* Gemini 3 Flash defaults to HIGH thinking on the API, which is slow
+       * enough to blow request timeouts. Google's OpenAI-compat layer accepts
+       * reasoning_effort; "low" keeps latency sane (reasoning cannot be fully
+       * disabled on Gemini 3/4 models). */
+      extra: { reasoning_effort: "low" },
       image: url => ({ type: "image_url", image_url: { url } })
     }
   };
@@ -145,15 +150,17 @@
       const j = await fetchJSON(prov.url, {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
-        body: JSON.stringify({ model: resolveModel(), messages: [{ role: "user", content: "Reply with the single word OK." }], max_tokens: 5 })
-      }, 20000);
+        body: JSON.stringify(Object.assign({ model: resolveModel(), messages: [{ role: "user", content: "Reply with the single word OK." }], max_tokens: 5 }, prov.extra || {}))
+      }, 60000);
       const ok = !!(j && j.choices && j.choices[0]);
       return { ok, layer: ok ? "success" : "parse", detail: ok ? "Provider reachable and key accepted (" + prov.url.replace(/^https:\/\/([^/]+).*/, "$1") + ", model " + resolveModel() + ")." : "Reachable but unexpected response shape." };
     } catch (err) {
       const msg = String(err && err.message || "");
-      if (/failed to fetch|networkerror|load failed|abort/i.test(msg)) return { ok: false, layer: "network", detail: msg };
+      if (/failed to fetch|networkerror|load failed/i.test(msg)) return { ok: false, layer: "network", detail: msg };
+      if (/abort/i.test(msg) || (err && err.name === "AbortError")) return { ok: false, layer: "timeout", detail: msg + " (60s reached \u2014 thinking models and free-tier queues can be slow; try again, or set Model to a faster id like gemini-3.5-flash-lite)" };
       if (/HTTP 401/.test(msg)) return { ok: false, layer: "key", detail: msg };
       if (/HTTP 402/.test(msg)) return { ok: false, layer: "billing", detail: msg };
+      if (/HTTP 404/.test(msg)) return { ok: false, layer: "model", detail: msg };
       return { ok: false, layer: "http", detail: msg };
     }
   }
@@ -178,15 +185,19 @@
         ]
       }]
     };
+    if (prov.extra) Object.assign(body, prov.extra);
     let j;
     try {
       j = await fetchJSON(prov.url, {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
         body: JSON.stringify(body)
-      });
+      }, 120000);
     } catch (err) {
       const msg = String(err && err.message || "");
+      if (/abort/i.test(msg) || (err && err.name === "AbortError")) {
+        throw new Error("The vision model didn\u2019t respond within 120s (thinking models and free-tier queues can be slow) \u2014 try again, or set the Model field to a faster id like gemini-3.5-flash-lite.");
+      }
       if (/failed to fetch|networkerror|load failed/i.test(msg)) {
         throw new Error("Could not reach " + prov.url.replace(/^https:\/\/([^/]+).*/, "$1") + " from the browser. This is a page/network/extension issue, not a key problem: 1) hard-refresh the app (Ctrl+Shift+R) so the page's security policy is current, 2) disable ad/privacy extensions for this site, 3) check the network isn't blocking the provider, 4) use the Test connection button to re-check.");
       }

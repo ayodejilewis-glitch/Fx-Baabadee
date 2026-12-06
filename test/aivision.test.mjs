@@ -109,3 +109,8 @@ test("aivision: testConnection refuses gracefully without a key", async () => {
 test("aivision: retired Gemini 2.5 Flash id migrates to 3.8 Flash (shut down for new projects 2026-12-01)", () => {
   assert.equal(AV.RETIRED["gemini-2.5-flash"], "gemini-3.8-flash");
 });
+
+test("aivision: Gemini thinking is throttled to low (3.8 Flash defaults to HIGH and can blow timeouts)", () => {
+  assert.equal(AV.PROVIDERS.gemini.extra.reasoning_effort, "low");
+  assert.equal(AV.PROVIDERS.mistral.extra, undefined);
+});

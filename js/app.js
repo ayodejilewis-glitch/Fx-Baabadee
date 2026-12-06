@@ -598,6 +598,10 @@
           toast("AI connection OK — the ensemble is ready", 4000);
         } else if (res.layer === "network") {
           ts.innerHTML = `⚠️ <b>Blocked before reaching the provider.</b> Hard-refresh this page (Ctrl+Shift+R), disable ad/privacy extensions for this site, then test again. Detail: ${esc(res.detail)}`;
+        } else if (res.layer === "timeout") {
+          ts.innerHTML = `⏳ <b>Provider too slow, not blocked.</b> The request reached the provider but didn\u2019t answer in time (thinking models + free-tier queues). Just try again — or set the Model field to a faster id like <b>gemini-3.5-flash-lite</b>. Detail: ${esc(res.detail)}`;
+        } else if (res.layer === "model") {
+          ts.innerHTML = `⚠️ Model id not found: ${esc(res.detail)} — clear the Model field to use the current default.`;
         } else if (res.layer === "key") {
           ts.innerHTML = `⚠️ Key rejected: ${esc(res.detail)} — re-paste the correct key for the selected provider.`;
         } else if (res.layer === "billing") {
