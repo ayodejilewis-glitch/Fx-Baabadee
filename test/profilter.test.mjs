@@ -339,3 +339,21 @@ test("heldCall: a vetoed verdict reports the chart's pre-filter call", () => {
   }));
   assert.equal(r2.heldCall, null, "no heldCall when the signal stands");
 });
+
+test("pro filters: regime context line appears with sufficient daily history and quotes the measured regime when available", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, { proFilters: true, dailyCloses: upTrend }));
+  assert.ok(r.narrative.includes("REGIME CONTEXT"), "regime narrative present");
+  assert.ok(/trending|ranging|mixed/.test(r.narrative), "regime classified");
+  // with the pair gate's measured regime split, the narrative quotes it
+  const r2 = A.analyzeChart(img, Object.assign({}, BASE_META, {
+    proFilters: true, dailyCloses: upTrend,
+    pairGate: { dirRate: 0.51, n: 4600, min: 0.5, minN: 20,
+      regimes: { threshold: 0.004, buckets: { "trending · low-vol": { n: 1200, ok: 620, rate: 0.5167 } } } }
+  }));
+  assert.ok(r2.narrative.includes("26-year history"), "quotes measured regime rate");
+  // too few closes -> no regime line
+  const img3 = makeCanvasStub(300, 200, paintUptrend);
+  const r3 = A.analyzeChart(img3, Object.assign({}, BASE_META, { proFilters: true, dailyCloses: upTrend.slice(0, 50) }));
+  assert.ok(!r3.narrative.includes("REGIME CONTEXT"), "no regime line on shallow history");
+});

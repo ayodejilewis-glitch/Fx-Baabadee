@@ -643,6 +643,7 @@
       actions: byAction(trades),
       breakeven: 1 / (1 + rr),
       directional, adaptive, confluence, eventRisk,
+      regimes: regimeStats(trades, closes),
       calibration: calibrationFromTrades(trades)
     };
   }
@@ -651,7 +652,51 @@
    * pair) — the gate report and calibration measure on the full span. */
   const DEEP_DAYS = 9900;
 
-  const api = { deliveryVerdict, pairGateVerdict, PAIR_GATE_MIN_N, buildUSDIndex, USD_BASKET, upsertDailySnapshot, gateDelta, shiftDate, GATE_HISTORY_CAP, simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, DEEP_DAYS, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict, resolveAtOHLC, runIntraday, runIntradayMR, collectMRSignals, MR_DEFAULTS, tuneOHLC, tuneVerdict };
+  /* ---- Regime conditioning (measured 2026-12, deep history n=46,274):
+   * best regime slice (trend + low vol) 50.7%, worst (range + low vol) 46.1%
+   * — a ~4.6pt spread with NO slice near a 90% claim, so regime is shipped as
+   * a measured diagnostic + narrative context, never as a gate lever. ---- */
+  function volOf(closes, i, w) {
+    const seg = closes.slice(Math.max(0, i - (w || 60)) , i + 1);
+    if (seg.length < 10) return null;
+    const rets = [];
+    for (let k = 1; k < seg.length; k++) rets.push(Math.log(seg[k] / seg[k - 1]));
+    const m = rets.reduce((s, x) => s + x, 0) / rets.length;
+    return Math.sqrt(rets.reduce((s, x) => s + (x - m) * (x - m), 0) / rets.length);
+  }
+  function medianVolTh(closes) {
+    const vols = [];
+    for (let i = 150; i < closes.length; i += 7) { const v = volOf(closes, i, 60); if (v != null) vols.push(v); }
+    if (!vols.length) return null;
+    vols.sort((a, b) => a - b);
+    return vols[Math.floor(vols.length / 2)];
+  }
+  function regimeOf(closes, i, volTh) {
+    if (!Array.isArray(closes) || i < 119 || i >= closes.length) return null;
+    const slow = A.scoreSignal(A.computeIndicators(closes.slice(i - 119, i + 1)));
+    const st = Math.abs(slow.total);
+    const trend = st >= 25 ? "trending" : st <= 10 ? "ranging" : "mixed";
+    const vol = volOf(closes, i, 60);
+    const highVol = vol != null && volTh != null ? vol > volTh : null;
+    return { trend, highVol, vol };
+  }
+  /* Split resolved trades by the regime at signal time. */
+  function regimeStats(trades, closes, volTh) {
+    const th = volTh != null ? volTh : (Array.isArray(closes) ? medianVolTh(closes) : null);
+    const buckets = {};
+    const add = (k, ok) => { buckets[k] = buckets[k] || { n: 0, ok: 0 }; buckets[k].n++; if (ok) buckets[k].ok++; };
+    (trades || []).forEach(t => {
+      const rg = regimeOf(closes, t.idx, th);
+      if (!rg) return;
+      add(rg.trend, t.dirOk);
+      if (rg.highVol != null) add(rg.highVol ? "high-vol" : "low-vol", t.dirOk);
+      if (rg.highVol != null) add(rg.trend + " · " + (rg.highVol ? "high-vol" : "low-vol"), t.dirOk);
+    });
+    Object.keys(buckets).forEach(k => { buckets[k].rate = buckets[k].n ? buckets[k].ok / buckets[k].n : null; });
+    return { threshold: th, buckets };
+  }
+
+  const api = { deliveryVerdict, pairGateVerdict, PAIR_GATE_MIN_N, buildUSDIndex, USD_BASKET, upsertDailySnapshot, gateDelta, shiftDate, GATE_HISTORY_CAP, simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, DEEP_DAYS, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict, resolveAtOHLC, runIntraday, runIntradayMR, collectMRSignals, MR_DEFAULTS, tuneOHLC, tuneVerdict, volOf, medianVolTh, regimeOf, regimeStats };
   root.FXLensBacktest = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

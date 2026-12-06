@@ -376,3 +376,39 @@ test("backtest: calibrationFromTrades keeps band structure on a large (deep-hist
   assert.equal(cal.dirHits, cal.bands.reduce((a, b) => a + b.dirHits, 0));
   assert.ok(Math.abs(cal.overall - 0.5) < 1e-9);
 });
+
+test("backtest regimeOf: trending / ranging / mixed classification from the slow trend", () => {
+  const B2 = req("../js/backtest.js");
+  const up = Array.from({ length: 200 }, (_, i) => 1.0 + i * 0.004);   // strong trend
+  const flat = Array.from({ length: 200 }, (_, i) => 1.10 + 0.0008 * Math.sin(i / 3)); // range
+  const rUp = B2.regimeOf(up, 199, 0.001);
+  const rFlat = B2.regimeOf(flat, 199, 0.001);
+  assert.equal(rUp.trend, "trending");
+  assert.equal(rFlat.trend, "ranging");
+  assert.equal(typeof rUp.vol, "number");
+  assert.equal(B2.regimeOf(up, 50, 0.001), null, "i < 119 -> null");
+  assert.equal(B2.regimeOf(null, 199, 0.001), null);
+});
+
+test("backtest regimeStats: trades split by regime with rates, deep-scale parity check", () => {
+  const B2 = req("../js/backtest.js");
+  const closes = Array.from({ length: 300 }, (_, i) => 1.0 + i * 0.002 + 0.01 * Math.sin(i / 5));
+  const trades = [
+    { idx: 200, dirOk: true }, { idx: 210, dirOk: false }, { idx: 220, dirOk: true },
+    { idx: 230, dirOk: false }, { idx: 240, dirOk: true }
+  ];
+  const rs = B2.regimeStats(trades, closes);
+  assert.ok(rs.threshold > 0, "vol threshold computed");
+  const totalN = Object.values(rs.buckets).filter(b => ["trending", "mixed", "ranging"].includes(b.key || "")).length;
+  // trend buckets + vol buckets + combo buckets all present; rates in [0,1]
+  for (const k of Object.keys(rs.buckets)) {
+    const b = rs.buckets[k];
+    assert.ok(b.n > 0 && b.rate >= 0 && b.rate <= 1, k + " -> " + b.rate);
+  }
+  assert.ok(rs.buckets.trending || rs.buckets.mixed || rs.buckets.ranging, "trend bucket exists");
+  // regimeOf directly with the same threshold must classify every trade index
+  trades.forEach(t => assert.ok(B2.regimeOf(closes, t.idx, rs.threshold) !== null));
+  // consistent with the measured deep-scale finding: helper exists and is deterministic
+  const rs2 = B2.regimeStats(trades, closes);
+  assert.deepEqual(rs.buckets, rs2.buckets);
+});

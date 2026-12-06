@@ -553,6 +553,35 @@ let conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, 
         const sign = carry.diff > 0 ? "+" : "";
         narrative += `\n\n\u{1F4B0} CARRY CONTEXT \u2014 policy-rate differential: ${carry.base} ${carry.baseRate}% \u2212 ${carry.quote} ${carry.quoteRate}% = ${sign}${carry.diff.toFixed(2)}%, favors holding ${fav} over multi-week horizons (BIS policy rates; measured model-neutral \u2014 context, not a veto).`;
       }
+      /* Regime context (measured diagnostic — never a gate): classify the
+       * chart's own daily regime and, when the pair gate resolved it, quote
+       * that regime's measured deep-history accuracy. */
+      try {
+        const dc = meta && meta.dailyCloses;
+        if (Array.isArray(dc) && dc.length >= 130) {
+          const slowS = scoreSignal(computeIndicators(dc.slice(-120)));
+          const st = Math.abs(slowS.total);
+          const trend = st >= 25 ? "trending" : st <= 10 ? "ranging" : "mixed";
+          const volAt = (arr, end) => {
+            const seg = arr.slice(Math.max(0, end - 61), end + 1);
+            if (seg.length < 10) return null;
+            const rets = [];
+            for (let k = 1; k < seg.length; k++) rets.push(Math.log(seg[k] / seg[k - 1]));
+            const m = rets.reduce((s, x) => s + x, 0) / rets.length;
+            return Math.sqrt(rets.reduce((s, x) => s + (x - m) * (x - m), 0) / rets.length);
+          };
+          const vols = [];
+          for (let i = 150; i < dc.length; i += 7) { const v = volAt(dc, i); if (v != null) vols.push(v); }
+          vols.sort((a, b) => a - b);
+          const th = vols.length ? vols[Math.floor(vols.length / 2)] : null;
+          const v = volAt(dc, dc.length - 1);
+          const hv = th != null && v != null ? v > th : null;
+          const bk = meta.pairGate && meta.pairGate.regimes && meta.pairGate.regimes.buckets;
+          const b = bk ? bk[hv != null ? trend + " · " + (hv ? "high-vol" : "low-vol") : trend] : null;
+          const pct = b && b.rate != null ? (b.rate * 100).toFixed(1) + "% directional (n=" + b.n + ")" : null;
+          narrative += `\n\n\u{1F4CA} REGIME CONTEXT — this pair is ${trend}${hv == null ? "" : hv ? " with elevated volatility" : " with low volatility"}${pct ? "; that regime measured " + pct + " on this pair's 26-year history. Measured spread between regimes is only a few points — context, not a gate." : ". Run the pair gate for this regime's measured accuracy."}`;
+        }
+      } catch (e) { /* regime context is diagnostic — stays off on failure */ }
       if (pro.event.enabled) {
         const lbl = pro.event.label ? ` (${pro.event.label})` : "";
         narrative += pro.event.veto
