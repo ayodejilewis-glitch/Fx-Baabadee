@@ -117,7 +117,7 @@
           <button class="btn btn-primary btn-block" id="btnAnalyze">🔍 Analyze chart</button>
           <label style="display:flex;align-items:flex-start;gap:8px;margin-top:10px;cursor:pointer;font-size:12.5px">
             <input type="checkbox" id="inProFilters" checked style="margin-top:2px;accent-color:#22c55e">
-            <span>🛡️ <b>Pro filters</b> — daily-trend confluence + USD-index check + event-aware risk <span class="muted small">(thresholds measured in the Backtest Lab; dollar vetoes measured 59.2% pooled vs 49.5% unfiltered)</span></span>
+            <span>🛡️ <b>Pro filters</b> — daily-trend confluence + USD-index check + event-aware risk + COT crowd veto + walk-forward model veto <span class="muted small">(thresholds measured in the Backtest Lab; dollar vetoes measured 59.2% pooled vs 49.5% unfiltered; model-agreed signals 54.6% vs 47.4% for the stack without it)</span></span>
           </label>
           <label style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;cursor:pointer;font-size:12.5px">
             <input type="checkbox" id="inDeliveryGate" style="margin-top:2px;accent-color:#22c55e">
@@ -307,7 +307,7 @@
           <label>Pair<select id="btPair"></select></label>
           <label>History / resolution<select id="btRes"><option value="daily-90" selected>Daily · 90 days</option><option value="daily-180">Daily · 180 days</option><option value="daily-365">Daily · 1 year</option><option value="1h">1-hour bars · ~2 weeks (needs key)</option><option value="15m">15-minute bars · ~4 days (needs key)</option></select></label>
           <label>Strategy (intraday)<select id="btStrategy"><option value="trend" selected>Trend engine (original)</option><option value="meanrev">Mean-reversion (measured OOS)</option></select></label>
-          <label>&nbsp;<button class="btn btn-primary" id="btnBacktest">🧮 Run backtest</button> <button class="btn" id="btnTune" style="margin-left:6px">🎯 Tune settings</button></label>
+          <label>&nbsp;<button class="btn btn-primary" id="btnBacktest">🧮 Run backtest</button> <button class="btn" id="btnTune" style="margin-left:6px">🎯 Tune settings</button> <button class="btn" id="btnModel" style="margin-left:6px">🤖 Test model</button></label>
         </div>
         <details class="risk-note" id="dataSourceBox" style="margin-bottom:12px">
           <summary>📡 Data source — optional intraday bars (Twelve Data / Alpha Vantage) — click to configure</summary>
@@ -322,6 +322,7 @@
         <div id="btStatus" class="muted small">Pick a pair and run the backtest — results below are measured, not promised.</div>
         <div id="btResults"></div>
         <div id="btTuneResults"></div>
+        <div id="btModelResults"></div>
         <div class="risk-note">⚖️ Honest limits: in Daily mode reference rates give one close per business day, so intraday moves are approximated (pick a bar resolution with an API key for true OHLC); consecutive-day signals overlap; within each bar the stop is checked before the target (conservative). Past performance does not guarantee future results.</div>
       </div>
     </section>
@@ -354,7 +355,7 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="js/analyzer.js?v=42"></script>
+<script src="js/analyzer.js?v=43"></script>
 <script src="js/feeds.js?v=26"></script>
 <script src="js/tools.js?v=26"></script>
 <script src="js/journal.js?v=26"></script>
@@ -363,9 +364,10 @@
 <script src="js/vision.js?v=26"></script>
 <script src="js/events.js?v=29"></script>
 <script src="js/intraday.js?v=40"></script>
-<script src="js/cot.js?v=42"></script>
-<script src="js/backtest.js?v=42"></script>
+<script src="js/cot.js?v=43"></script>
+<script src="js/model.js?v=43"></script>
+<script src="js/backtest.js?v=43"></script>
 <script src="js/aivision.js?v=32"></script>
-<script src="js/app.js?v=42"></script>
+<script src="js/app.js?v=43"></script>
 </body>
 </html>

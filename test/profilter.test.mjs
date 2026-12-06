@@ -291,3 +291,37 @@ test("COT crowd veto: pair with no mapped COT legs passes through", () => {
   assert.ok(r.pro && r.pro.cot && r.pro.cot.enabled);
   assert.equal(r.pro.cot.veto, false);
 });
+
+/* ---- Walk-forward model veto ---- */
+test("model veto: signal contradicting the trained model direction is held", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  // chart reads BUY (up); model probability reads strongly down -> veto
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, {
+    proFilters: true, model: { prob: 0.18, n: 470 }
+  }));
+  assert.ok(!r.error, r.error || "");
+  assert.equal(r.action, "HOLD");
+  assert.ok(r.pro && r.pro.model && r.pro.model.enabled && r.pro.model.veto, "model veto should fire");
+  assert.ok(r.narrative.includes("MODEL VETO"), r.narrative.slice(-300));
+});
+
+test("model check: model agreeing with the call keeps the signal", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, {
+    proFilters: true, model: { prob: 0.82, n: 470 }
+  }));
+  assert.ok(!r.error, r.error || "");
+  assert.notEqual(r.action, "HOLD");
+  assert.ok(r.pro && r.pro.model && !r.pro.model.veto);
+  assert.ok(r.narrative.includes("MODEL CHECK"), r.narrative.slice(-300));
+});
+
+test("model: absent or null probability leaves the signal untouched", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, {
+    proFilters: true, model: { prob: null, n: 0 }
+  }));
+  assert.ok(!r.error, r.error || "");
+  assert.notEqual(r.action, "HOLD");
+  assert.ok(r.pro && r.pro.model && !r.pro.model.enabled);
+});
