@@ -638,7 +638,7 @@
     }
 
     return {
-      pair, bars: closes.length, trades, overall, rr,
+      pair, bars: closes.length, firstDate: series.dates[0], trades, overall, rr,
       bands: confidenceBands(trades),
       actions: byAction(trades),
       breakeven: 1 / (1 + rr),
@@ -647,7 +647,11 @@
     };
   }
 
-  const api = { deliveryVerdict, pairGateVerdict, PAIR_GATE_MIN_N, buildUSDIndex, USD_BASKET, upsertDailySnapshot, gateDelta, shiftDate, GATE_HISTORY_CAP, simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict, resolveAtOHLC, runIntraday, runIntradayMR, collectMRSignals, MR_DEFAULTS, tuneOHLC, tuneVerdict };
+  /* Deep history: ECB reference rates reach back to 1999 (~7,150 daily bars per
+   * pair) — the gate report and calibration measure on the full span. */
+  const DEEP_DAYS = 9900;
+
+  const api = { deliveryVerdict, pairGateVerdict, PAIR_GATE_MIN_N, buildUSDIndex, USD_BASKET, upsertDailySnapshot, gateDelta, shiftDate, GATE_HISTORY_CAP, simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, DEEP_DAYS, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict, resolveAtOHLC, runIntraday, runIntradayMR, collectMRSignals, MR_DEFAULTS, tuneOHLC, tuneVerdict };
   root.FXLensBacktest = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

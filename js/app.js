@@ -148,7 +148,7 @@
     if (!el || !BT || !F || !F.MAJORS) return;
     const seq = ++gateReportSeq;
     const pairs = F.MAJORS;
-    el.innerHTML = `<div class="muted small">🎯 Measuring ~1 year of history for ${pairs.length} pairs — same engine as the Backtest Lab (cached 24h)…</div>`;
+    el.innerHTML = `<div class="muted small">🎯 Measuring the full deep history (since 1999, ~7,150 daily bars per pair) for ${pairs.length} pairs — same engine as the Backtest Lab (cached 24h)…</div>`;
     const jobs = pairs.map(m => pairCalibration(m.pair).then(cal => ({ pair: m.pair, cal })).catch(() => ({ pair: m.pair, cal: null })));
     Promise.all(jobs).then(rows => {
       if (seq !== gateReportSeq) return; // a newer render superseded this one
@@ -220,7 +220,7 @@
       trendUps.sort((a, b) => b.pts - a.pts);
       const trendTxt = trendUps.length ? `<div class="risk-note" style="margin-top:6px">📈 <b>Trending toward the gate (${LOOKBACK}d):</b> ${trendUps.slice(0, 4).map(t => `${esc(t.pair)} ${esc(t.band)} ▲+${t.pts.toFixed(1)} pts`).join(" · ")}${trendUps.length > 4 ? ` · +${trendUps.length - 4} more` : ""}</div>` : "";
       el.innerHTML = `<div class="table-wrap"><table class="table gate-table"><thead><tr><th>Pair</th><th>50–59%</th><th>60–69%</th><th>70%+</th></tr></thead><tbody>${body}</tbody></table></div>` +
-        `<div class="muted small" style="margin-top:6px">Each cell: measured directional accuracy (price on the signaled side 10 days later) over ~1 year of that pair's history. <b class="gate-pass-txt">Green ≥90%</b> passes the 90% delivery gate · amber 75–89% · red &lt;75% · grey = unmeasured (fewer than 8 signals on this window). <b>${passCount} of ${rows.length * 3}</b> band-pairs pass right now${passCount ? "" : " — with the gate on, signals resume automatically when a band crosses 90%"}.${pairTxt}</div>` +
+        `<div class="muted small" style="margin-top:6px">Each cell: measured directional accuracy (price on the signaled side 10 days later) over that pair's full deep history — daily reference rates since 1999 (~7,150 bars). <b class="gate-pass-txt">Green ≥90%</b> passes the 90% delivery gate · amber 75–89% · red &lt;75% · grey = unmeasured (fewer than 8 signals on this window). <b>${passCount} of ${rows.length * 3}</b> band-pairs pass right now${passCount ? "" : " — with the gate on, signals resume automatically when a band crosses 90%"}.${pairTxt}</div>` +
         `<div class="muted small" style="margin-top:4px">📚 Daily snapshots: <b>${hist.length}</b> day${hist.length === 1 ? "" : "s"} recorded (capped at ${BT.GATE_HISTORY_CAP})${passTrendTxt}. Trend arrows appear after a few days of dashboard visits.</div>` + trendTxt;
     });
   }
@@ -602,14 +602,22 @@
     const cache = calibCache();
     const c = cache[key];
     if (c && c.data && Date.now() - c.t < CALIB_TTL) return Promise.resolve(c.data);
-    return BT.fetchSeries(key, 365).then(s => {
+    const DEEP = BT.DEEP_DAYS || 9900;
+    const measure = days => BT.fetchSeries(key, days).then(s => {
+      if (!s.closes || s.closes.length < 400) throw new Error("shallow series");
       const sigs = BT.collectSignals(s.closes, { tf: "1D" });
       const trades = BT.resolveAt(sigs, s.closes, BT.rrOf("1D"));
-      const cal = BT.calibrationFromTrades(trades);
-      cache[key] = { t: Date.now(), data: cal };
-      try { localStorage.setItem(CALIB_KEY, JSON.stringify(cache)); } catch (e) { /* storage full/blocked */ }
-      return cal;
+      return BT.calibrationFromTrades(trades);
     });
+    // Deep history (since 1999) is the source of truth for the gate; fall back
+    // to the 1-year window only when the deep fetch is unreachable/shallow.
+    return measure(DEEP)
+      .catch(() => measure(365))
+      .then(cal => {
+        cache[key] = { t: Date.now(), data: cal };
+        try { localStorage.setItem(CALIB_KEY, JSON.stringify(cache)); } catch (e) { /* storage full/blocked */ }
+        return cal;
+      });
   }
   function renderCalibNote(pairKey, conf) {
     const el = $("calibNote");
@@ -1282,9 +1290,10 @@
       try {
         if (res.startsWith("daily-")) {
           const days = Number(res.split("-")[1]) || 90;
-          $("btStatus").innerHTML = `⏳ Fetching ${days} days of ${esc(pair)} history and replaying the engine…`;
+          const deep = days >= 1825;
+          $("btStatus").innerHTML = `⏳ Fetching ${deep ? "the full deep history" : days + " days"} of ${esc(pair)} history and replaying the engine…`;
           const r = await BT.run(pair, days);
-          $("btStatus").innerHTML = `✅ Backtest complete for <b>${esc(pair)}</b> · daily reference rates · timeframe 1D`;
+          $("btStatus").innerHTML = `✅ Backtest complete for <b>${esc(pair)}</b> · daily reference rates since ${esc(r.firstDate)} (${r.bars} bars) · timeframe 1D`;
           renderBacktest(r);
         } else {
           if (!window.FXLensIntraday || !window.FXLensIntraday.hasKey()) {

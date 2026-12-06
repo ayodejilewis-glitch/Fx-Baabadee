@@ -347,3 +347,32 @@ test("collectMRSignals: mismatched inputs return empty without crashing", () => 
   assert.deepEqual(B2.collectMRSignals(null, null), []);
   assert.deepEqual(B2.collectMRSignals([1, 2, 3], []), []);
 });
+
+test("backtest: DEEP_DAYS reaches back to 1999-era history", () => {
+  const B2 = req("../js/backtest.js");
+  assert.equal(B2.DEEP_DAYS, 9900);
+  // start date implied by DEEP_DAYS must land before 2000-01-01
+  const start = new Date(Date.now() - (B2.DEEP_DAYS + 14) * 864e5);
+  assert.ok(start.getUTCFullYear() < 2000, `deep start should precede 2000, got ${start.toISOString()}`);
+});
+
+test("backtest: calibrationFromTrades keeps band structure on a large (deep-history-scale) trade set", () => {
+  const B2 = req("../js/backtest.js");
+  const bands = ["50\u201359%", "60\u201369%", "70%+"];
+  const trades = [];
+  const sizes = { "50\u201359%": 400, "60\u201369%": 1200, "70%+": 3500 };
+  bands.forEach((band, bi) => {
+    for (let i = 0; i < sizes[band]; i++) trades.push({ band, dirOk: (i + bi) % 2 === 0 });
+  });
+  const cal = B2.calibrationFromTrades(trades);
+  assert.equal(cal.total, 5100);
+  assert.equal(cal.bands.length, 3);
+  assert.deepEqual(cal.bands.map(b => b.band), bands);
+  cal.bands.forEach(b => {
+    assert.equal(b.n, sizes[b.band]);
+    assert.equal(b.dirHits, Math.floor(sizes[b.band] / 2));
+    assert.ok(Math.abs(b.dirRate - 0.5) < 1e-9);
+  });
+  assert.equal(cal.dirHits, cal.bands.reduce((a, b) => a + b.dirHits, 0));
+  assert.ok(Math.abs(cal.overall - 0.5) < 1e-9);
+});

@@ -305,7 +305,7 @@
         <div class="muted small" style="margin-bottom:12px">Replays the <b>exact Imperium signal engine</b> — indicators, scoring, thresholds, confidence and the agreement gate — over real historical daily reference rates (ECB via Frankfurter), then records what actually happened next: did the app's own TP1 hit before its own stop? Confidence bands show you exactly when to trust it and when not to.</div>
         <div class="form-grid" style="margin-bottom:12px">
           <label>Pair<select id="btPair"></select></label>
-          <label>History / resolution<select id="btRes"><option value="daily-90" selected>Daily · 90 days</option><option value="daily-180">Daily · 180 days</option><option value="daily-365">Daily · 1 year</option><option value="1h">1-hour bars · ~2 weeks (needs key)</option><option value="15m">15-minute bars · ~4 days (needs key)</option></select></label>
+          <label>History / resolution<select id="btRes"><option value="daily-90" selected>Daily · 90 days</option><option value="daily-180">Daily · 180 days</option><option value="daily-365">Daily · 1 year</option><option value="daily-1825">Daily · 5 years (deep)</option><option value="daily-3650">Daily · 10 years (deep)</option><option value="daily-9900">Daily · since 1999 (max)</option><option value="1h">1-hour bars · ~2 weeks (needs key)</option><option value="15m">15-minute bars · ~4 days (needs key)</option></select></label>
           <label>Strategy (intraday)<select id="btStrategy"><option value="trend" selected>Trend engine (original)</option><option value="meanrev">Mean-reversion (measured OOS)</option></select></label>
           <label>&nbsp;<button class="btn btn-primary" id="btnBacktest">🧮 Run backtest</button> <button class="btn" id="btnTune" style="margin-left:6px">🎯 Tune settings</button> <button class="btn" id="btnModel" style="margin-left:6px">🤖 Test model</button></label>
         </div>
@@ -366,8 +366,8 @@
 <script src="js/intraday.js?v=40"></script>
 <script src="js/cot.js?v=43"></script>
 <script src="js/model.js?v=43"></script>
-<script src="js/backtest.js?v=43"></script>
+<script src="js/backtest.js?v=45"></script>
 <script src="js/aivision.js?v=32"></script>
-<script src="js/app.js?v=44"></script>
+<script src="js/app.js?v=45"></script>
 </body>
 </html>
