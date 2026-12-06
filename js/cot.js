@@ -78,6 +78,59 @@
     return summarize(dates, nets);
   }
 
+  /* Full weekly series per currency (for the walk-forward model's COT feature).
+   * Separate store from the summary cache so the crowd veto stays untouched. */
+  const SERIES_STORE = "fxlens_cot_series_v1";
+  function readSeriesStore() {
+    try { return JSON.parse(root.localStorage.getItem(SERIES_STORE) || "{}") || {}; }
+    catch (e) { return {}; }
+  }
+  async function fetchSeriesCcy(ccy) {
+    const market = MARKETS[ccy];
+    if (!market) throw new Error("No COT futures market mapped for " + ccy);
+    const s = readSeriesStore();
+    const c = s[ccy];
+    if (c && Array.isArray(c.dates) && c.dates.length && Date.now() - c.t < TTL) {
+      return { dates: c.dates, nets: c.nets };
+    }
+    const sel = "$select=report_date_as_yyyy_mm_dd,noncomm_positions_long_all,noncomm_positions_short_all";
+    const url = HOST + "?" + sel + "&market_and_exchange_names=" + encodeURIComponent(market) +
+      "&$limit=" + LIMIT + "&$order=report_date_as_yyyy_mm_dd DESC";
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("COT HTTP " + res.status);
+    const rows = await res.json();
+    if (!Array.isArray(rows) || rows.length < Z_WINDOW / 4) throw new Error("COT: insufficient rows for " + ccy);
+    const out = parseRows(rows);
+    s[ccy] = { t: Date.now(), dates: out.dates, nets: out.nets };
+    try { root.localStorage.setItem(SERIES_STORE, JSON.stringify(s)); } catch (e) { /* storage blocked */ }
+    return out;
+  }
+
+  /* Positioning z of `ccy`'s most recent weekly report on or before date `d`. */
+  function zAt(dates, nets, d, win) {
+    if (!Array.isArray(dates) || !Array.isArray(nets) || dates.length !== nets.length || !dates.length) return null;
+    let lo = 0, hi = dates.length - 1, idx = -1;
+    while (lo <= hi) {
+      const m = (lo + hi) >> 1;
+      if (String(dates[m]) <= d) { idx = m; lo = m + 1; } else hi = m - 1;
+    }
+    if (idx < 0) return null;
+    return zscore(nets, idx, win);
+  }
+
+  /* Per-bar model feature over the pair's own date axis: z(base leg) − z(quote
+   * leg). Legs without a COT market (USD) contribute 0; unavailable history
+   * contributes 0 so early bars stay usable (the feature simply carries no
+   * information there). Positive = crowd long the base currency. */
+  function zFeature(dates, base, quote, win) {
+    if (!Array.isArray(dates)) return null;
+    return dates.map(d => {
+      const zb = base ? zAt(base.dates, base.nets, d, win) : null;
+      const zq = quote ? zAt(quote.dates, quote.nets, d, win) : null;
+      return (zb == null ? 0 : zb) - (zq == null ? 0 : zq);
+    });
+  }
+
   /* Fetch all mapped currencies in parallel, with a 24h localStorage cache. */
   async function fetchAll(force) {
     const now = Date.now();
@@ -94,7 +147,7 @@
     return s.data || data; // all failed — fall back to any stale cache
   }
 
-  const api = { DATASET, MARKETS, Z_WINDOW, EXTREME_Z, TTL, zscore, extremeOf, fetchCcy, fetchAll, summarize, parseRows };
+  const api = { DATASET, MARKETS, Z_WINDOW, EXTREME_Z, TTL, zscore, extremeOf, fetchCcy, fetchAll, summarize, parseRows, fetchSeriesCcy, zAt, zFeature, SERIES_STORE };
   root.FXLensCOT = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

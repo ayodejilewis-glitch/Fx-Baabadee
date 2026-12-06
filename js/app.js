@@ -649,7 +649,7 @@
   let usdIndexCache = null;  // { t, closes } — 6h TTL (6-pair synthetic USD index)
 
   async function prepareProFilters(meta, major) {
-    meta.eventDays = null; meta.eventLabel = null; meta.dailyCloses = null; meta.usdIndex = null; meta.cot = null; meta.model = null;
+    meta.eventDays = null; meta.eventLabel = null; meta.dailyCloses = null; meta.usdIndex = null; meta.cot = null; meta.model = null; meta.carry = null;
     try {
       const EV = window.FXLensEvents;
       if (EV && EV.daysUntilNextEvent) {
@@ -703,27 +703,54 @@
         if (data && Object.keys(data).some(k => data[k])) meta.cot = data;
       }
     } catch (e) { /* COT is supplementary — stays off on failure */ }
+    /* BIS policy rates: carry context for the verdict narrative (measured
+     * model-neutral, so context only — never a veto). */
+    try {
+      const RT = window.FXLensRates;
+      if (RT && RT.fetchPolicyRates && RT.differential) {
+        const data = await RT.fetchPolicyRates(false);
+        const d = RT.differential(major.pair, data);
+        if (d) meta.carry = d;
+      }
+    } catch (e) { /* carry is context only — stays off on failure */ }
     /* Walk-forward model: logistic regression trained on this pair's own
-     * 2-year daily history (engine features + slow trend + USD index). */
+     * 2-year daily history (engine features + slow trend + USD index + COT
+     * positioning z — the COT feature measured +2.7pt pooled). */
     try {
       const M = window.FXLensModel;
       if (M && M.trainPairModel) {
         const now = Date.now();
-        let mCloses = null;
+        let mCloses = null, mDates = null;
         if (modelSeriesCache && modelSeriesCache.pair === major.pair && now - modelSeriesCache.t < 6 * 60 * 60 * 1000) {
           mCloses = modelSeriesCache.closes;
+          mDates = modelSeriesCache.dates;
         } else {
           const s2 = await BT.fetchSeries(major.pair, 730);
           if (s2 && Array.isArray(s2.closes) && s2.closes.length >= 380) {
-            modelSeriesCache = { pair: major.pair, t: now, closes: s2.closes };
+            modelSeriesCache = { pair: major.pair, t: now, closes: s2.closes, dates: s2.dates };
             mCloses = s2.closes;
+            mDates = s2.dates;
           }
         }
         if (mCloses) {
           const usdC = usdIndexCache ? usdIndexCache.closes : null;
-          const model = M.trainPairModel(mCloses, usdC);
+          let cotZ = null;
+          try {
+            const COT2 = window.FXLensCOT;
+            if (COT2 && COT2.fetchSeriesCcy && COT2.zFeature && mDates) {
+              const rawP = String(major.pair || "").toUpperCase().replace(/[^A-Z]/g, "");
+              const legs = rawP.length === 6 ? [rawP.slice(0, 3), rawP.slice(3)] : null;
+              if (legs) {
+                const lb = COT2.MARKETS[legs[0]] ? await COT2.fetchSeriesCcy(legs[0]) : null;
+                const lq = COT2.MARKETS[legs[1]] ? await COT2.fetchSeriesCcy(legs[1]) : null;
+                if (lb || lq) cotZ = COT2.zFeature(mDates, lb, lq);
+              }
+            }
+          } catch (e2) { cotZ = null; }
+          const model = M.trainPairModel(mCloses, usdC, cotZ);
           if (model) {
-            const prob = M.modelProbability(model, mCloses, usdC);
+            const zLast = Array.isArray(cotZ) && cotZ.length ? cotZ[cotZ.length - 1] : 0;
+            const prob = M.modelProbability(model, mCloses, usdC, zLast);
             if (prob != null) meta.model = { prob, n: model.n };
           }
         }
@@ -1357,9 +1384,22 @@
           const map = {};
           await Promise.all(BT.USD_BASKET.map(async b => { try { map[b.pair] = await BT.fetchSeries(b.pair, 730); } catch (e2) {} }));
           const idx = BT.buildUSDIndex(map);
-          if (idx && idx.length) usdC = idx.closes;
+          if (idx && idx.length) usdC = idx;
         } catch (e2) {}
-        const r = M.walkForward(s.closes, usdC);
+        let cotZ = null;
+        try {
+          const COT2 = window.FXLensCOT;
+          if (COT2 && COT2.fetchSeriesCcy && COT2.zFeature) {
+            const rawP = String(pair || "").toUpperCase().replace(/[^A-Z]/g, "");
+            const legs = rawP.length === 6 ? [rawP.slice(0, 3), rawP.slice(3)] : null;
+            if (legs) {
+              const lb = COT2.MARKETS[legs[0]] ? await COT2.fetchSeriesCcy(legs[0]) : null;
+              const lq = COT2.MARKETS[legs[1]] ? await COT2.fetchSeriesCcy(legs[1]) : null;
+              if (lb || lq) cotZ = COT2.zFeature(s.dates, lb, lq);
+            }
+          }
+        } catch (e2) { cotZ = null; }
+        const r = M.walkForward(s.closes, usdC, cotZ ? { cotZ } : undefined);
         renderModelTest(r, pair, out);
       } catch (e) {
         out.innerHTML = `<div class="muted small">⚠️ Model test failed: ${esc(e.message)}</div>`;
@@ -1377,7 +1417,7 @@
     const better = r.kept.n >= 30 && r.kept.ok / r.kept.n > r.base.ok / r.base.n;
     const cls = better ? "res-win" : "res-loss";
     out.innerHTML = `<div class="risk-note" style="margin-top:10px">
-      <b>🤖 Walk-forward model — ${esc(pair)}</b> <span class="muted small">(2y daily · expanding train window · retrain every 5 bars · predictions only after 250 trained bars)</span>
+      <b>🤖 Walk-forward model — ${esc(pair)}</b> <span class="muted small">(2y daily · engine features + slow trend + USD index + COT positioning z · expanding train window · retrain every 5 bars · predictions only after 250 trained bars)</span>
       <div class="sig-levels" style="margin:8px 0">
         <div class="sig-lv"><span>Engine signals (all)</span><b>${bRate}% <span class="muted small">(n=${r.base.n})</span></b></div>
         <div class="sig-lv"><span>Signals the model agrees with</span><b class="${cls}">${kRate}% <span class="muted small">(n=${r.kept.n}, kept ${Math.round(100 * r.kept.n / r.base.n)}%)</span></b></div>

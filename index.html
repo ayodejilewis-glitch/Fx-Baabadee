@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.frankfurter.dev https://api.frankfurter.app https://open.er-api.com https://nfs.faireconomy.media https://api.coingecko.com https://api.twelvedata.com https://www.alphavantage.co https://api.mistral.ai https://api.openai.com https://publicreporting.cftc.gov; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.frankfurter.dev https://api.frankfurter.app https://open.er-api.com https://nfs.faireconomy.media https://api.coingecko.com https://api.twelvedata.com https://www.alphavantage.co https://api.mistral.ai https://api.openai.com https://publicreporting.cftc.gov https://stats.bis.org; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <title>Imperium-FX — AI Forex Chart Analysis & Live Signals</title>
 <meta name="description" content="Upload a forex chart and get AI-powered BUY/SELL/HOLD recommendations with confidence levels, live rates, trading tools and an interactive assistant.">
@@ -117,7 +117,7 @@
           <button class="btn btn-primary btn-block" id="btnAnalyze">🔍 Analyze chart</button>
           <label style="display:flex;align-items:flex-start;gap:8px;margin-top:10px;cursor:pointer;font-size:12.5px">
             <input type="checkbox" id="inProFilters" checked style="margin-top:2px;accent-color:#22c55e">
-            <span>🛡️ <b>Pro filters</b> — daily-trend confluence + USD-index check + event-aware risk + COT crowd veto + walk-forward model veto <span class="muted small">(thresholds measured in the Backtest Lab; dollar vetoes measured 59.2% pooled vs 49.5% unfiltered; model-agreed signals 54.6% vs 47.4% for the stack without it)</span></span>
+            <span>🛡️ <b>Pro filters</b> — daily-trend confluence + USD-index check + event-aware risk + COT crowd veto + walk-forward model veto <span class="muted small">(thresholds measured in the Backtest Lab; dollar vetoes measured 59.2% pooled vs 49.5% unfiltered; model-agreed signals 57.9% vs 47.9% for the stack without it — the model now also reads COT positioning)</span></span>
           </label>
           <label style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;cursor:pointer;font-size:12.5px">
             <input type="checkbox" id="inDeliveryGate" style="margin-top:2px;accent-color:#22c55e">
@@ -355,7 +355,7 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="js/analyzer.js?v=44"></script>
+<script src="js/analyzer.js?v=45"></script>
 <script src="js/feeds.js?v=26"></script>
 <script src="js/tools.js?v=26"></script>
 <script src="js/journal.js?v=26"></script>
@@ -364,8 +364,9 @@
 <script src="js/vision.js?v=26"></script>
 <script src="js/events.js?v=29"></script>
 <script src="js/intraday.js?v=40"></script>
-<script src="js/cot.js?v=43"></script>
-<script src="js/model.js?v=43"></script>
+<script src="js/cot.js?v=45"></script>
+<script src="js/rates.js?v=45"></script>
+<script src="js/model.js?v=45"></script>
 <script src="js/backtest.js?v=45"></script>
 <script src="js/aivision.js?v=32"></script>
 <script src="js/app.js?v=45"></script>

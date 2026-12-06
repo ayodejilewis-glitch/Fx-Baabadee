@@ -13,18 +13,27 @@
  *     signals the model agrees with)         54.6% (n=489, ~25% kept)
  * The veto is the strongest lever measured on that window; ~25% coverage means
  * it holds far more than it passes — strict by design. Small-sample and
- * regime-change caveats apply; the Backtest Lab button measures it per pair. */
+ * regime-change caveats apply; the Backtest Lab button measures it per pair.
+ *
+ * Feature re-measurement (2026-12, pooled 10 majors, 730d walk-forward, kept
+ * subset = signals the model agrees with):
+ *   base 10 features                         55.2% (n=810)
+ *   + COT positioning z (feature 11)         57.9% (n=757)  <- shipped
+ *   + event proximity                        53.4% (n=779)  <- hurt, left out
+ *   + policy-rate differential               55.2% (n=810)  <- neutral, left out
+ * Event risk stays covered by the separate pre-event veto; the rate
+ * differential ships as carry CONTEXT in the narrative (js/rates.js). */
 (function (root) {
   "use strict";
 
   const A = root.FXLensAnalyzer;
-  const FEATURE_COUNT = 10;      // bias + 5 engine parts + slow + usd + rsi + vol
+  const FEATURE_COUNT = 11;      // bias + 5 engine parts + slow + usd + rsi + vol + cotZ
   const HOLD_DAYS = 10;          // label horizon
   const TRAIN_MIN = 250;         // walk-forward starts after this many trained bars
   const RETRAIN_EVERY = 5;
   const ITERS = 250, LR = 0.5, L2 = 0.01;
 
-  function buildFeatures(closes, i, usdCloses) {
+  function buildFeatures(closes, i, usdCloses, cotZ) {
     const pts = closes.slice(i - 59, i + 1);
     const ind = A.computeIndicators(pts);
     const sig = A.scoreSignal(ind);
@@ -38,7 +47,8 @@
       part("trend"), part("ema"), part("rsi"), part("structure"), part("range"),
       slow.total / 100, usd,
       (ind.rsi - 50) / 50,
-      Math.min(ind.volatility, 0.02) / 0.02];
+      Math.min(ind.volatility, 0.02) / 0.02,
+      Number.isFinite(cotZ) ? cotZ : 0];
   }
 
   function sigmoid(z) { return 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, z)))); }
@@ -70,11 +80,11 @@
 
   /* Live model: train on ALL available bars (up to the latest), return weights
    * + sample count for the analyzer's veto decision on the current bar. */
-  function trainPairModel(closes, usdCloses) {
+  function trainPairModel(closes, usdCloses, cotZ) {
     if (!Array.isArray(closes) || closes.length < TRAIN_MIN + HOLD_DAYS + 1) return null;
     const X = [], y = [];
     for (let i = 150; i + HOLD_DAYS < closes.length; i++) {
-      X.push(buildFeatures(closes, i, usdCloses));
+      X.push(buildFeatures(closes, i, usdCloses, Array.isArray(cotZ) ? cotZ[i] : cotZ));
       y.push(closes[i + HOLD_DAYS] > closes[i] ? 1 : 0);
     }
     const w = trainLogistic(X, y);
@@ -82,9 +92,9 @@
     return { w, n: X.length };
   }
 
-  function modelProbability(model, closes, usdCloses) {
+  function modelProbability(model, closes, usdCloses, cotZ) {
     if (!model || !model.w || !Array.isArray(closes) || closes.length < 150) return null;
-    const x = buildFeatures(closes, closes.length - 1, usdCloses);
+    const x = buildFeatures(closes, closes.length - 1, usdCloses, cotZ);
     return predict(model.w, x);
   }
 
@@ -92,11 +102,11 @@
    * Reports the engine's directional accuracy on its own fired signals vs the
    * subset the model agrees with. */
   function walkForward(closes, usdCloses, opts) {
-    const o = Object.assign({ hold: HOLD_DAYS, trainMin: TRAIN_MIN, retrainEvery: RETRAIN_EVERY }, opts || {});
+    const o = Object.assign({ hold: HOLD_DAYS, trainMin: TRAIN_MIN, retrainEvery: RETRAIN_EVERY, cotZ: null }, opts || {});
     if (!Array.isArray(closes) || closes.length < o.trainMin + o.hold + 130) return null;
     const F = [], idxs = [], Y = [];
     for (let i = 150; i + o.hold < closes.length; i++) {
-      F.push(buildFeatures(closes, i, usdCloses));
+      F.push(buildFeatures(closes, i, usdCloses, Array.isArray(o.cotZ) ? o.cotZ[i] : o.cotZ));
       idxs.push(i);
       Y.push(closes[i + o.hold] > closes[i] ? 1 : 0);
     }

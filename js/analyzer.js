@@ -544,8 +544,14 @@ let conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, 
       if (pro.model && pro.model.enabled) {
         const prPct = Math.round(pro.model.prob * 100);
         narrative += pro.model.veto
-          ? `\n\n\u{1F916} MODEL VETO \u2014 your chart read ${preFilterCall}, but the walk-forward model (trained on this pair's own 2-year history, ${pro.model.samples || "?"} samples) puts 10-day direction at ${prPct}% ${prPct >= 50 ? "up" : "down"} \u2014 the other side. Signals the model contradicts underperformed in strict walk-forward measurement (54.6% for model-agreed vs 47.4% for the stack without it) \u2014 verdict downgraded to HOLD: the measured edge here is against the chart, so standing aside is the position.`
+          ? `\n\n\u{1F916} MODEL VETO \u2014 your chart read ${preFilterCall}, but the walk-forward model (trained on this pair's own 2-year history with engine features, USD index and COT positioning, ${pro.model.samples || "?"} samples) puts 10-day direction at ${prPct}% ${prPct >= 50 ? "up" : "down"} \u2014 the other side. Signals the model contradicts underperformed in strict walk-forward measurement (57.9% for model-agreed vs 47.9% for the stack without it) \u2014 verdict downgraded to HOLD: the measured edge here is against the chart, so standing aside is the position.`
           : `\n\n\u{1F916} MODEL CHECK \u2713 \u2014 the walk-forward model (${pro.model.samples || "?"} samples) reads 10-day direction at ${prPct}% ${prPct >= 50 ? "up" : "down"}, in line with this call.`;
+      }
+      const carry = meta && meta.carry;
+      if (carry && typeof carry.diff === "number" && isFinite(carry.diff)) {
+        const fav = carry.diff > 0 ? carry.base : carry.quote;
+        const sign = carry.diff > 0 ? "+" : "";
+        narrative += `\n\n\u{1F4B0} CARRY CONTEXT \u2014 policy-rate differential: ${carry.base} ${carry.baseRate}% \u2212 ${carry.quote} ${carry.quoteRate}% = ${sign}${carry.diff.toFixed(2)}%, favors holding ${fav} over multi-week horizons (BIS policy rates; measured model-neutral \u2014 context, not a veto).`;
       }
       if (pro.event.enabled) {
         const lbl = pro.event.label ? ` (${pro.event.label})` : "";

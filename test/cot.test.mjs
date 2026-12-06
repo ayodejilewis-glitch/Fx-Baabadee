@@ -70,3 +70,31 @@ test("cot fetchAll: caches to localStorage and serves from cache within TTL", as
     globalThis.localStorage = realLS;
   }
 });
+
+test("cot zAt: finds the last weekly report on or before the date, null before history", () => {
+  const dates = ["2024-01-02", "2024-01-09", "2024-01-16", "2024-01-23"];
+  const nets = [10, 20, 30, 40];
+  // window 156 -> not enough history: null even for in-range dates
+  assert.equal(COT.zAt(dates, nets, "2024-01-20", 156), null);
+  // small window: latest report <= d
+  assert.equal(COT.zAt(dates, nets, "2024-01-20", 2), COT.zscore(nets, 2, 2));
+  assert.equal(COT.zAt(dates, nets, "2024-01-09", 2), COT.zscore(nets, 1, 2));
+  assert.equal(COT.zAt(dates, nets, "2023-12-25", 2), null, "before first report");
+  assert.equal(COT.zAt(null, null, "2024-01-20", 2), null);
+});
+
+test("cot zFeature: per-bar z(base) - z(quote), missing legs contribute 0", () => {
+  const barDates = ["2024-01-10", "2024-01-17", "2024-01-24"];
+  const base = { dates: ["2024-01-02", "2024-01-09", "2024-01-16", "2024-01-23"], nets: [10, 20, 30, 40] };
+  const quote = { dates: ["2024-01-02", "2024-01-09", "2024-01-16", "2024-01-23"], nets: [-10, -20, -30, -40] };
+  const f = COT.zFeature(barDates, base, quote, 2);
+  assert.equal(f.length, 3);
+  // each bar: z(base) - z(quote); quote nets mirror base so z(quote) = -z(base) -> feature = 2*z(base)
+  for (let i = 0; i < 3; i++) {
+    const expected = 2 * COT.zscore(base.nets, i + 1, 2);
+    assert.ok(Math.abs(f[i] - expected) < 1e-9, `bar ${i}: ${f[i]} vs ${expected}`);
+  }
+  const fNoQuote = COT.zFeature(barDates, base, null, 2);
+  assert.ok(Math.abs(fNoQuote[2] - COT.zscore(base.nets, 2, 2)) < 1e-9, "missing quote -> z(base) alone");
+  assert.equal(COT.zFeature(null, base, quote, 2), null);
+});
