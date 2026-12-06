@@ -542,7 +542,7 @@
       // Ensemble is armed but keyless — surface the activation step instead of staying silent.
       const cfg = $("aiConfigBox");
       out.classList.remove("hidden");
-      out.innerHTML = `<div class="risk-note">🤝 <b>AI ensemble is ON but not activated.</b> Paste a free key from <b>console.mistral.ai</b> ${cfg ? 'in the <b>AI second opinion</b> box below' : "in the AI settings"} and hit <b>Save AI key</b> — every analysis will then get an automatic AGREE/DISSENT vision read. The key is stored only in this browser.</div>`;
+      out.innerHTML = `<div class="risk-note">🤝 <b>AI ensemble is ON but not activated.</b> Paste a free key from <b>aistudio.google.com</b> (Google Gemini — recommended; Mistral removed its free API tier) ${cfg ? 'in the <b>AI second opinion</b> box below' : "in the AI settings"} and hit <b>Save AI key</b> — every analysis will then get an automatic AGREE/DISSENT vision read. The key is stored only in this browser.</div>`;
       return;
     }
     if (!out) return;
@@ -590,7 +590,7 @@
       if (!AV.hasKey()) {
         const cfg = $("aiConfigBox"); if (cfg) cfg.open = true;
         out.classList.remove("hidden");
-        out.innerHTML = `<div class="risk-note">🤖 To use the AI second opinion, paste a free key (console.mistral.ai) in the box above and hit <b>Save AI key</b>. It never leaves your browser except to the provider.</div>`;
+        out.innerHTML = `<div class="risk-note">🤖 To use the AI second opinion, paste a free key (aistudio.google.com — Google Gemini) in the box above and hit <b>Save AI key</b>. It never leaves your browser except to the provider.</div>`;
         return;
       }
       $("btnAiOpinion").disabled = true;

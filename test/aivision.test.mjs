@@ -92,3 +92,10 @@ test("aivision: default Mistral model is a live id (pixtral-12b-2409 was retired
   assert.equal(AV.RETIRED["pixtral-12b-2409"], "ministral-14b-latest");
   assert.equal(AV.resolveModel(), "ministral-14b-latest");
 });
+
+test("aivision: Gemini provider exists as the free-tier path (Mistral free API tier removed 2026)", () => {
+  assert.equal(AV.PROVIDERS.gemini.url, "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+  assert.equal(AV.PROVIDERS.gemini.defaultModel, "gemini-2.5-flash");
+  // same OpenAI-compatible image part shape as the OpenAI provider
+  assert.deepEqual(AV.PROVIDERS.gemini.image("data:image/png;base64,AAA"), { type: "image_url", image_url: { url: "data:image/png;base64,AAA" } });
+});

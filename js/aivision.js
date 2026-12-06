@@ -30,6 +30,16 @@
       url: "https://api.openai.com/v1/chat/completions",
       defaultModel: "gpt-4o-mini",
       image: url => ({ type: "image_url", image_url: { url } })
+    },
+    /* Google AI Studio — the free-tier path as of 2026-12: Mistral removed free
+     * API access (its Free plan covers only Vibe/Studio; API calls return HTTP
+     * 402 billing_no_api_budget_configured), while Google still ships a no-card
+     * free tier. Gemini's OpenAI-compatible endpoint accepts the same request
+     * shape (image_url content parts incl. data: URLs) we already send. */
+    gemini: {
+      url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      defaultModel: "gemini-2.5-flash",
+      image: url => ({ type: "image_url", image_url: { url } })
     }
   };
 
@@ -121,7 +131,7 @@
 
   async function analyzeImage(dataUrl, meta) {
     const apiKey = getKey();
-    if (!apiKey) throw new Error("No AI key set \u2014 add one in the AI second-opinion box (free at console.mistral.ai), or skip this step.");
+    if (!apiKey) throw new Error("No AI key set \u2014 add one in the AI second-opinion box (free Gemini key at aistudio.google.com; Mistral now requires paid billing for API access), or skip this step.");
     if (!dataUrl || !/^data:image\//.test(dataUrl)) throw new Error("No chart image available \u2014 upload a chart first.");
     const prov = PROVIDERS[getProvider()];
     const metaTxt = meta && (meta.pair || meta.assumedPairKey || meta.timeframe)
@@ -149,7 +159,10 @@
     } catch (err) {
       const msg = String(err && err.message || "");
       if (/HTTP 400/.test(msg) && /invalid model|invalid_model/i.test(msg)) {
-        throw new Error(msg + " \u2014 this model was retired by the provider. Clear the Model field to use the current default (" + prov.defaultModel + "), or paste a current model id from docs.mistral.ai/models.");
+        throw new Error(msg + " \u2014 this model was retired by the provider. Clear the Model field to use the current default (" + prov.defaultModel + "), or paste a current model id from the provider's docs.");
+      }
+      if (/HTTP 402/.test(msg)) {
+        throw new Error(msg + " \u2014 this provider's plan no longer includes API access (Mistral removed its free API tier in 2026). Either enable pay-as-you-go billing in console.mistral.ai, or switch Provider to Google Gemini and use a free key from aistudio.google.com.");
       }
       throw err;
     }
