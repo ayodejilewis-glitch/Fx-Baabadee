@@ -20,6 +20,7 @@
   const HOLD = 10;
   const QUALITY = 0.85;
   const TF = "1D";
+  const CAL_MIN = 10; // minimum calibration signals required for the adaptive target
 
   const MAJORS_FALLBACK = [
     { pair: "EUR/USD", from: "EUR", to: "USD" },
@@ -40,17 +41,18 @@
     return "50\u201359%";
   }
 
-  /* Walk history day by day; at each bar run the live pipeline on the trailing
-   * window, then resolve the trade against the bars that follow. */
-  function simulateTrades(closes, opts) {
+  /* Generate the exact signals the live pipeline would have fired (indicators →
+   * score → decide → confidence → half-window agreement gate), without resolving
+   * them. Resolution at any target happens later so targets can be compared. */
+  function collectSignals(closes, opts) {
     opts = opts || {};
     const window = opts.window || WINDOW;
     const hold = opts.hold || HOLD;
     const tf = opts.tf || TF;
     const prof = A.tfProfile(tf);
     const quality = opts.quality != null ? opts.quality : QUALITY;
-    const trades = [];
-    if (!Array.isArray(closes) || closes.length < window + 2) return trades;
+    const sigs = [];
+    if (!Array.isArray(closes) || closes.length < window + 2) return sigs;
     for (let i = window; i < closes.length - 1; i++) {
       const pts = closes.slice(i - window, i + 1);
       const ind = A.computeIndicators(pts);
@@ -61,21 +63,83 @@
       if (action !== "HOLD" && Math.abs(halfTotal) >= 8 && Math.sign(halfTotal) !== Math.sign(sig.total)) action = "HOLD";
       if (action === "HOLD") continue;
       const conf = A.computeConfidence(sig.total, quality, ind.volatility, tf, action);
-      const entry = closes[i];
-      const long = action === "BUY";
-      const stopPx = entry + (long ? -1 : 1) * ind.range * prof.stop;
-      const tpPx = entry + (long ? 1 : -1) * ind.range * prof.tp1;
-      let outcome = "timeout", bars = 0;
-      const last = Math.min(i + hold, closes.length - 1);
-      for (let j = i + 1; j <= last; j++) {
-        bars = j - i;
-        const px = closes[j];
-        if (long ? px <= stopPx : px >= stopPx) { outcome = "loss"; break; }
-        if (long ? px >= tpPx : px <= tpPx) { outcome = "win"; break; }
-      }
-      trades.push({ idx: i, action, conf, outcome, bars, entry, band: bandOf(conf) });
+      sigs.push({
+        idx: i, action, conf,
+        entry: closes[i],
+        long: action === "BUY",
+        stopDist: ind.range * prof.stop,
+        band: bandOf(conf),
+        last: Math.min(i + hold, closes.length - 1)
+      });
     }
+    return sigs;
+  }
+
+  /* Resolve signals against the bars that follow, at a target expressed in
+   * multiples of the stop distance (1R). Within any single bar the stop is
+   * checked before the target (conservative bias). */
+  function resolveAt(sigs, closes, targetR) {
+    const trades = [];
+    sigs.forEach(s => {
+      const tp = s.stopDist * targetR;
+      let outcome = "timeout", bars = 0, fav = 0;
+      for (let j = s.idx + 1; j <= s.last; j++) {
+        bars = j - s.idx;
+        const px = closes[j];
+        const fv = s.long ? px - s.entry : s.entry - px;
+        if (fv > fav) fav = fv;
+        if (s.long ? px <= s.entry - s.stopDist : px >= s.entry + s.stopDist) { outcome = "loss"; break; }
+        if (s.long ? px >= s.entry + tp : px <= s.entry - tp) { outcome = "win"; break; }
+      }
+      const endPx = closes[s.last];
+      trades.push({
+        idx: s.idx, action: s.action, conf: s.conf, outcome, bars,
+        entry: s.entry, band: s.band,
+        mfeR: s.stopDist > 0 ? fav / s.stopDist : 0,
+        dirOk: s.long ? endPx > s.entry : endPx < s.entry
+      });
+    });
     return trades;
+  }
+
+  /* Pure max favorable excursion (in R multiples) over the hold window,
+   * ignoring the stop — used only to calibrate what a pair can reach. */
+  function mfeOf(sig, closes) {
+    let fav = 0;
+    for (let j = sig.idx + 1; j <= sig.last; j++) {
+      const px = closes[j];
+      const fv = sig.long ? px - sig.entry : sig.entry - px;
+      if (fv > fav) fav = fv;
+    }
+    return sig.stopDist > 0 ? fav / sig.stopDist : 0;
+  }
+
+  function median(xs) {
+    if (!xs.length) return null;
+    const s = xs.slice().sort((a, b) => a - b);
+    const mid = Math.floor(s.length / 2);
+    return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  }
+
+  /* Pair-adaptive target: the median favorable move (R multiples) actually
+   * reached by the pair's signals during the FIRST half of the history,
+   * clamped to [1R, maxR]. Applied out-of-sample to the SECOND half only. */
+  function adaptiveTargetR(sigs, closes, maxR) {
+    if (!Array.isArray(closes) || closes.length < 2) return null;
+    const midBar = Math.round(closes.length / 2);
+    const cal = sigs.filter(s => s.idx < midBar);
+    if (cal.length < CAL_MIN) return null;
+    const k = median(cal.map(s => mfeOf(s, closes)));
+    if (k == null || !isFinite(k)) return null;
+    return { k: Math.min(Math.max(k, 1), maxR), n: cal.length };
+  }
+
+  function simulateTrades(closes, opts) {
+    opts = opts || {};
+    const prof = A.tfProfile(opts.tf || TF);
+    const defaultR = prof.tp1 / prof.stop;
+    return resolveAt(collectSignals(closes, opts), closes,
+      opts.targetR != null ? opts.targetR : defaultR);
   }
 
   function summarize(trades) {
@@ -146,18 +210,53 @@
 
   async function run(pair, days) {
     const closes = await fetchCloses(pair, days || 90);
-    const trades = simulateTrades(closes, { tf: TF });
+    const maxR = rrOf(TF);
+    const sigs = collectSignals(closes, { tf: TF });
+    const trades = resolveAt(sigs, closes, maxR);
     const overall = summarize(trades);
-    const rr = rrOf(TF);
+    const rr = maxR;
+
+    /* Directional accuracy: after the hold window, did price sit on the
+     * signaled side of entry? Counted over every fired signal. */
+    const ok = trades.filter(t => t.dirOk).length;
+    const directional = { ok, total: trades.length, rate: trades.length ? ok / trades.length : null };
+
+    /* Pair-adaptive target: calibrate on the first half of bars, evaluate
+     * out-of-sample on the second half, compared against the fixed plan on
+     * exactly the same second-half signals. */
+    const midBar = Math.round(closes.length / 2);
+    const evalSigs = sigs.filter(s => s.idx >= midBar);
+    const calib = adaptiveTargetR(sigs, closes, maxR);
+    let adaptive;
+    if (calib) {
+      const sA = summarize(resolveAt(evalSigs, closes, calib.k));
+      const sF = summarize(resolveAt(evalSigs, closes, maxR));
+      adaptive = {
+        enabled: true,
+        targetR: calib.k, rr: calib.k, breakeven: 1 / (1 + calib.k),
+        overall: sA, expectancy: expectancy(sA, calib.k),
+        fixedRr: maxR, fixedBreakeven: 1 / (1 + maxR),
+        fixedOverall: sF, fixedExpectancy: expectancy(sF, maxR),
+        calibratedOn: calib.n, evaluatedOn: evalSigs.length,
+        note: `Target calibrated on the first half of the history (median favorable move across ${calib.n} signals), then evaluated out-of-sample on the second half \u2014 bars the calibration never saw.`
+      };
+    } else {
+      adaptive = {
+        enabled: false,
+        note: `Not enough signals (${sigs.length} fired) to calibrate a pair-adaptive target \u2014 at least ${CAL_MIN} must fall in the first half of the history. Fixed 1:${maxR.toFixed(1)} plan shown above.`
+      };
+    }
+
     return {
       pair, bars: closes.length, trades, overall, rr,
       bands: confidenceBands(trades),
       actions: byAction(trades),
-      breakeven: 1 / (1 + rr)
+      breakeven: 1 / (1 + rr),
+      directional, adaptive
     };
   }
 
-  const api = { simulateTrades, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, run, WINDOW, HOLD };
+  const api = { simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, run, WINDOW, HOLD, CAL_MIN };
   root.FXLensBacktest = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

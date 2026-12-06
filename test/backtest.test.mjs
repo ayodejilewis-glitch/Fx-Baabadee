@@ -69,3 +69,35 @@ test("backtest: short series returns no trades without crashing", () => {
   assert.deepEqual(B.simulateTrades([1, 2, 3], { tf: "1D" }), []);
   assert.deepEqual(B.simulateTrades(null, { tf: "1D" }), []);
 });
+
+test("backtest: directional accuracy is tracked and perfect on a steady trend", () => {
+  const closes = Array.from({ length: 160 }, (_, i) => 1.05 + i * 0.005);
+  const trades = B.simulateTrades(closes, { tf: "1D", hold: 25 });
+  assert.ok(trades.length > 10);
+  assert.ok(trades.every(t => t.dirOk === true), "uptrend: every BUY should end above entry");
+  assert.ok(trades.every(t => typeof t.mfeR === "number" && t.mfeR > 0), "mfeR should be positive in an uptrend");
+});
+
+test("backtest: collectSignals + resolveAt reproduce the default simulation", () => {
+  const closes = Array.from({ length: 140 }, (_, i) => 1.08 + Math.sin(i / 5) * 0.02);
+  const sigs = B.collectSignals(closes, { tf: "1D" });
+  const defaultTrades = B.simulateTrades(closes, { tf: "1D" });
+  const at6 = B.resolveAt(sigs, closes, 6);
+  assert.equal(sigs.length, defaultTrades.length);
+  assert.deepEqual(at6.map(t => t.outcome), defaultTrades.map(t => t.outcome));
+  const at1 = B.resolveAt(sigs, closes, 1);
+  const s1 = B.summarize(at1);
+  assert.ok(s1.hitRate == null || s1.hitRate >= (B.summarize(defaultTrades).hitRate || 0), "closer target should not reduce hit rate");
+});
+
+test("backtest: adaptive target needs CAL_MIN calibration signals and stays within [1, maxR]", () => {
+  const few = Array.from({ length: 75 }, (_, i) => 1.05 + Math.sin(i / 7) * 0.01);
+  const sigsFew = B.collectSignals(few, { tf: "1D" });
+  assert.equal(B.adaptiveTargetR(sigsFew, few, 6), null, "too few signals -> no calibration");
+  const many = Array.from({ length: 220 }, (_, i) => 1.05 + Math.sin(i / 9) * 0.015 + i * 0.0004);
+  const sigsMany = B.collectSignals(many, { tf: "1D" });
+  const cal = B.adaptiveTargetR(sigsMany, many, 6);
+  assert.ok(cal != null, "enough signals should calibrate");
+  assert.ok(cal.k >= 1 && cal.k <= 6, `calibrated target ${cal.k} outside [1,6]`);
+  assert.ok(cal.n >= B.CAL_MIN);
+});

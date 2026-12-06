@@ -704,6 +704,7 @@
       <div class="sig-lv"><span>Engine's fixed R:R</span><b>1:${r.rr.toFixed(1)}</b></div>
       <div class="sig-lv"><span>Expectancy</span><b class="${expCls}">${expTxt}</b></div>
       <div class="sig-lv"><span>Breakeven hit rate</span><b>${(r.breakeven * 100).toFixed(1)}%</b></div>
+      <div class="sig-lv"><span>Direction right after 10 bars</span><b>${r.directional && r.directional.rate != null ? (r.directional.rate * 100).toFixed(1) + "%" : "—"} <span class="muted small">(${r.directional ? r.directional.ok : 0}/${r.directional ? r.directional.total : 0})</span></b></div>
     </div>`;
     html += `<div class="box-label" style="margin:12px 0 6px">By confidence band — where to trust the engine</div>
       <div class="table-wrap"><table class="table"><thead><tr><th>Band</th><th>Trades</th><th>Wins</th><th>Losses</th><th>Hit rate</th><th>Expectancy</th><th>Verdict</th></tr></thead><tbody>` +
@@ -715,6 +716,24 @@
       <div class="table-wrap"><table class="table"><thead><tr><th>Action</th><th>Trades</th><th>Wins</th><th>Losses</th><th>Hit rate</th></tr></thead><tbody>` +
       r.actions.map(b => `<tr><td><b>${esc(b.key)}</b></td><td>${b.trades}</td><td class="res-win">${b.wins}</td><td class="res-loss">${b.losses}</td><td>${b.hitRate == null ? "—" : (b.hitRate * 100).toFixed(1) + "%"}</td></tr>`).join("") +
       `</tbody></table></div>`;
+    if (r.adaptive) {
+      const ad = r.adaptive;
+      html += `<div class="box-label" style="margin:12px 0 6px">🎲 Pair-adaptive target — out-of-sample comparison</div>`;
+      if (ad.enabled) {
+        const hrA = ad.overall.hitRate == null ? "—" : (ad.overall.hitRate * 100).toFixed(1) + "%";
+        const hrF = ad.fixedOverall.hitRate == null ? "—" : (ad.fixedOverall.hitRate * 100).toFixed(1) + "%";
+        const expA = ad.expectancy == null ? "—" : (ad.expectancy >= 0 ? "+" : "") + ad.expectancy.toFixed(2) + "R";
+        const expF = ad.fixedExpectancy == null ? "—" : (ad.fixedExpectancy >= 0 ? "+" : "") + ad.fixedExpectancy.toFixed(2) + "R";
+        const better = ad.expectancy != null && ad.fixedExpectancy != null && ad.expectancy > ad.fixedExpectancy;
+        html += `<div class="table-wrap"><table class="table"><thead><tr><th>Configuration</th><th>R:R</th><th>Decided</th><th>Hit rate</th><th>Expectancy</th></tr></thead><tbody>
+          <tr><td><b>Fixed (current plan)</b></td><td>1:${ad.fixedRr.toFixed(1)}</td><td>${ad.fixedOverall.decided}</td><td>${hrF}</td><td class="${ad.fixedExpectancy != null && ad.fixedExpectancy >= 0 ? "res-win" : "res-loss"}">${expF}</td></tr>
+          <tr><td><b>Adaptive — 1:${ad.targetR.toFixed(1)}</b></td><td>1:${ad.targetR.toFixed(1)}</td><td>${ad.overall.decided}</td><td>${hrA}</td><td class="${ad.expectancy != null && ad.expectancy >= 0 ? "res-win" : "res-loss"}">${expA}</td></tr>
+        </tbody></table></div>
+        <div class="muted small" style="margin-top:6px">${ad.note} ${better ? "The adaptive target improves expectancy on this pair." : "The adaptive target does not beat the fixed plan on this pair — keep the fixed plan."}</div>`;
+      } else {
+        html += `<div class="muted small" style="margin-top:6px">${esc(ad.note)}</div>`;
+      }
+    }
     html += `<div class="muted small" style="margin-top:10px">📉 ${o.timeouts} signal${o.timeouts === 1 ? "" : "s"} neither hit TP1 nor the stop within the 10-day hold — excluded from hit rate. Bars of history replayed: ${r.bars}. Signals on consecutive days overlap, so treat counts as a tendency, not independent samples.</div>`;
     el.innerHTML = html;
   }
