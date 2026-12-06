@@ -38,7 +38,10 @@
      * shape (image_url content parts incl. data: URLs) we already send. */
     gemini: {
       url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-      defaultModel: "gemini-2.5-flash",
+      /* gemini-2.5-flash was shut down for new projects on 2026-12-01 (new keys
+       * get HTTP 404). The documented free-tier replacement is gemini-3.8-flash
+       * (vision-capable). Verified against aistudio.google.com/docs/changelog. */
+      defaultModel: "gemini-3.8-flash",
       image: url => ({ type: "image_url", image_url: { url } })
     }
   };
@@ -62,7 +65,10 @@
   /* Provider-retired model ids \u2192 replacement. Users who explicitly typed a
    * retired id into the Model field (or have it saved) are transparently
    * migrated instead of receiving a guaranteed HTTP 400. */
-  const RETIRED = { "pixtral-12b-2409": "ministral-14b-latest" };
+  const RETIRED = {
+    "pixtral-12b-2409": "ministral-14b-latest",
+    "gemini-2.5-flash": "gemini-3.8-flash"   // shut down for new projects 2026-12-01
+  };
   function resolveModel() {
     const m = getModel();
     return RETIRED[m] || m;
@@ -186,6 +192,9 @@
       }
       if (/HTTP 400/.test(msg) && /invalid model|invalid_model/i.test(msg)) {
         throw new Error(msg + " \u2014 this model was retired by the provider. Clear the Model field to use the current default (" + prov.defaultModel + "), or paste a current model id from the provider's docs.");
+      }
+      if (/HTTP 404/.test(msg)) {
+        throw new Error(msg + " \u2014 this model id was not found (providers retire old ids). Clear the Model field to use the current default (" + prov.defaultModel + "), or pick a current id from the provider's model list.");
       }
       if (/HTTP 402/.test(msg)) {
         throw new Error(msg + " \u2014 this provider's plan no longer includes API access (Mistral removed its free API tier in 2026). Either enable pay-as-you-go billing in console.mistral.ai, or switch Provider to Google Gemini and use a free key from aistudio.google.com.");

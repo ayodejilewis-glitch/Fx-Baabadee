@@ -2,7 +2,7 @@
 
 [![GitHub Pages deploy](https://github.com/ayodejilewis-glitch/Fx-Baabadee/actions/workflows/pages/pages-build-deployment/badge.svg)](https://github.com/ayodejilewis-glitch/Fx-Baabadee/actions/workflows/pages/pages-build-deployment)
 [![Live site](https://img.shields.io/website?url=https%3A%2F%2Fayodejilewis-glitch.github.io%2FFx-Baabadee%2F&label=live%20site&logo=github)](https://ayodejilewis-glitch.github.io/Fx-Baabadee/)
-[![Tests](https://img.shields.io/badge/tests-176%2F176%20passing-brightgreen)](test/)
+[![Tests](https://img.shields.io/badge/tests-177%2F177%20passing-brightgreen)](test/)
 
 **Badges:** 🚀 **GitHub Pages deploy** — status of the latest automatic site deployment (every push to `main` rebuilds the site) · 🌐 **Live site** — whether the public app URL is up (click to open it) · ✅ **Tests** — the Node test suite covering the chart-vision analyzer, extraction, backtest engine, events, intraday adapters, AI-vision adapters, calendar, timeframes, market hours and chat engine.
 
@@ -103,11 +103,11 @@ js/intraday.js      Twelve Data / Alpha Vantage OHLC adapters (key in browser)
 js/backtest.js      self-backtesting engine (signal replay, adaptive targets, calibration)
 js/aivision.js      Mistral Ministral 3 / OpenAI vision second-opinion adapters (key in browser)
 js/app.js           views, rendering, events, lab cards
-test/               Node-based unit tests (14 files, 176 tests)
+test/               Node-based unit tests (14 files, 177 tests)
 ```
 
 ## Run tests
 
 ```bash
-node --test        # 176 tests across 14 files
+node --test        # 177 tests across 14 files
 ```

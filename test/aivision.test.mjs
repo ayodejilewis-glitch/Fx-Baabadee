@@ -95,7 +95,7 @@ test("aivision: default Mistral model is a live id (pixtral-12b-2409 was retired
 
 test("aivision: Gemini provider exists as the free-tier path (Mistral free API tier removed 2026)", () => {
   assert.equal(AV.PROVIDERS.gemini.url, "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
-  assert.equal(AV.PROVIDERS.gemini.defaultModel, "gemini-2.5-flash");
+  assert.equal(AV.PROVIDERS.gemini.defaultModel, "gemini-3.8-flash");
   // same OpenAI-compatible image part shape as the OpenAI provider
   assert.deepEqual(AV.PROVIDERS.gemini.image("data:image/png;base64,AAA"), { type: "image_url", image_url: { url: "data:image/png;base64,AAA" } });
 });
@@ -104,4 +104,8 @@ test("aivision: testConnection refuses gracefully without a key", async () => {
   const res = await AV.testConnection();
   assert.equal(res.ok, false);
   assert.equal(res.layer, "key");
+});
+
+test("aivision: retired Gemini 2.5 Flash id migrates to 3.8 Flash (shut down for new projects 2026-12-01)", () => {
+  assert.equal(AV.RETIRED["gemini-2.5-flash"], "gemini-3.8-flash");
 });
