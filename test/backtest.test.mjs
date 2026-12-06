@@ -142,3 +142,30 @@ test("backtest: eventFilter vetoes only signals inside the pre-event window", ()
   assert.equal(ef.sigs.length, 2);
   assert.deepEqual(ef.sigs.map(s => s.idx), [4, 5]);
 });
+
+test("backtest: calibration bands measure directional delivery vs the claim", () => {
+  const uptrend = Array.from({ length: 200 }, (_, i) => 1.05 + i * 0.005);
+  const trades = B.simulateTrades(uptrend, { tf: "1D", hold: 25 });
+  const cal = B.calibrationFromTrades(trades);
+  assert.equal(cal.total, trades.length);
+  assert.ok(cal.overall > 0.99, "uptrend: directional accuracy should be ~100%");
+  assert.ok(trades.every(t => t.dirOk), "every trade dirOk in uptrend");
+  for (const b of cal.bands) {
+    assert.ok(["50\u201359%", "60\u201369%", "70%+"].includes(b.band));
+    assert.equal(b.dirHits, b.n, "uptrend: all dirHits");
+    if (b.n) assert.ok(b.dirRate > 0.99);
+    assert.ok(["too few", "overconfident", "slightly high", "calibrated", "underconfident"].includes(b.verdict));
+  }
+  const seventy = cal.bands.find(b => b.band === "70%+");
+  if (seventy.n >= 8) assert.equal(seventy.verdict, "underconfident", "100% delivery above the 70% claim");
+});
+
+test("backtest: calibrationVerdict thresholds", () => {
+  const mk = (n, dirHits, lo) => B.calibrationVerdict({ n, dirRate: dirHits / n, claimedLo: lo });
+  assert.equal(mk(5, 5, 70), "too few");
+  assert.equal(mk(20, 10, 70), "overconfident");   // 50% vs 70% claim
+  assert.equal(mk(20, 13, 70), "slightly high");   // 65% vs 70%
+  assert.equal(mk(20, 14, 70), "calibrated");      // 70% exactly
+  assert.equal(mk(20, 18, 70), "underconfident");  // 90% vs 70%
+  assert.equal(mk(20, 6, 50), "overconfident");    // 30% vs 50% claim, gap -0.20 <= -0.15
+});

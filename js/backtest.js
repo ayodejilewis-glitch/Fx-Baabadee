@@ -204,6 +204,37 @@
 
   function byAction(trades) { return groupBy(trades, t => t.action); }
 
+  /* Confidence calibration: compare what the displayed confidence bands CLAIM
+   * (50-59% = weak conviction, 60-69% = solid, 70%+ = strong) with what those
+   * same bands actually delivered, measured as directional accuracy after the
+   * hold window on real history. */
+  const CAL_BANDS = ["50\u201359%", "60\u201369%", "70%+"];
+  const CAL_LO = { "50\u201359%": 50, "60\u201369%": 60, "70%+": 70 };
+
+  function calibrationVerdict(b) {
+    if (!b.n || b.dirRate == null) return "too few";
+    if (b.n < 8) return "too few";
+    const gap = b.dirRate - b.claimedLo / 100;
+    if (gap <= -0.15) return "overconfident";
+    if (gap < 0) return "slightly high";
+    if (gap <= 0.10) return "calibrated";
+    return "underconfident";
+  }
+
+  function calibrationFromTrades(trades) {
+    const bands = CAL_BANDS.map(band => {
+      const list = trades.filter(t => t.band === band);
+      const hits = list.filter(t => t.dirOk).length;
+      const b = { band, claimedLo: CAL_LO[band], n: list.length, dirHits: hits,
+        dirRate: list.length ? hits / list.length : null };
+      b.verdict = calibrationVerdict(b);
+      return b;
+    });
+    const total = trades.length;
+    const dirHits = trades.filter(t => t.dirOk).length;
+    return { bands, total, dirHits, overall: total ? dirHits / total : null };
+  }
+
   async function fetchJSON(url, timeoutMs) {
     const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 12000) : null;
@@ -335,11 +366,12 @@
       bands: confidenceBands(trades),
       actions: byAction(trades),
       breakeven: 1 / (1 + rr),
-      directional, adaptive, confluence, eventRisk
+      directional, adaptive, confluence, eventRisk,
+      calibration: calibrationFromTrades(trades)
     };
   }
 
-  const api = { simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter };
+  const api = { simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict };
   root.FXLensBacktest = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -403,6 +403,49 @@
     return pips + " pips";
   }
 
+  /* Confidence calibration — live: measured directional odds per confidence
+   * band from the pair's daily history, cached for a day in localStorage. */
+  const CALIB_KEY = "fxlens_calib_v1";
+  const CALIB_TTL = 24 * 3600e3;
+  function calibCache() {
+    try { return JSON.parse(localStorage.getItem(CALIB_KEY) || "{}") || {}; } catch (e) { return {}; }
+  }
+  function pairCalibration(pairKey) {
+    if (!pairKey || !BT || !BT.fetchSeries) return Promise.resolve(null);
+    const key = pairKey.toUpperCase().replace("/", "");
+    const cache = calibCache();
+    const c = cache[key];
+    if (c && c.data && Date.now() - c.t < CALIB_TTL) return Promise.resolve(c.data);
+    return BT.fetchSeries(key, 365).then(s => {
+      const sigs = BT.collectSignals(s.closes, { tf: "1D" });
+      const trades = BT.resolveAt(sigs, s.closes, BT.rrOf("1D"));
+      const cal = BT.calibrationFromTrades(trades);
+      cache[key] = { t: Date.now(), data: cal };
+      try { localStorage.setItem(CALIB_KEY, JSON.stringify(cache)); } catch (e) { /* storage full/blocked */ }
+      return cal;
+    });
+  }
+  function renderCalibNote(pairKey, conf) {
+    const el = $("calibNote");
+    if (!el) return;
+    el.classList.add("hidden");
+    el.innerHTML = "";
+    if (!pairKey || !BT) return;
+    pairCalibration(pairKey).then(cal => {
+      if (!cal) return;
+      if (!cal.total || cal.total < 8) {
+        el.innerHTML = "🎯 Calibrated odds: not enough measured history for " + esc(pairKey.toUpperCase()) + " to state real odds yet — the Backtest Lab needs more signals on this pair.";
+        el.classList.remove("hidden");
+        return;
+      }
+      const band = conf >= 70 ? "70%+" : conf >= 60 ? "60–69%" : "50–59%";
+      const b = cal.bands.find(x => x.band === band);
+      const p = b && b.n ? (b.dirHits + 8 * cal.overall) / (b.n + 8) : cal.overall; // smoothed toward the pair's overall rate
+      el.innerHTML = "🎯 Calibrated odds — on " + esc(pairKey.toUpperCase()) + " daily history, <b>" + Math.round(p * 100) + "%</b> of signals in the " + esc(band) + " band were directionally right 10 days later (measured on " + (b ? b.n : cal.total) + " signals). The confidence ring reflects chart strength; this line is what it delivered.";
+      el.classList.remove("hidden");
+    }).catch(() => { /* calibration is supplementary — stay silent on failure */ });
+  }
+
   function showVerdict(r, meta) {
     $("analysisEmpty").classList.add("hidden");
     $("analysisBody").classList.remove("hidden");
@@ -482,6 +525,7 @@
     $("tfHoldLabel").textContent = meta.timeframe ? `${meta.timeframe} — ${prof.hold}` : `Auto — ${prof.hold}`;
 
     $("analysisText").textContent = r.narrative;
+    renderCalibNote(meta.pair || meta.assumedPairKey, r.confidence);
   }
 
   /* ---------------- chat ---------------- */
@@ -767,6 +811,17 @@
       } else {
         html += `<div class="muted small" style="margin-top:6px">${esc(er.note)}</div>`;
       }
+    }
+    if (r.calibration) {
+      const cal = r.calibration;
+      html += `<div class="box-label" style="margin:12px 0 6px">🎚 Confidence calibration — does the displayed % deliver?</div>
+        <div class="table-wrap"><table class="table"><thead><tr><th>Band</th><th>Claims at least</th><th>Signals</th><th>Direction right (10 bars)</th><th>Measured</th><th>Verdict</th></tr></thead><tbody>` +
+        cal.bands.map(b => {
+          const vTxt = { "too few": "too few signals — run a longer history", "overconfident": "OVERCONFIDENT — this band delivers far below its claim", "slightly high": "SLIGHTLY HIGH — trim the claim a little", "calibrated": "CALIBRATED — delivers what it claims", "underconfident": "UNDERCONFIDENT — delivers more than claimed" }[b.verdict] || b.verdict;
+          const vCls = b.verdict === "calibrated" || b.verdict === "underconfident" ? "res-win" : b.verdict === "too few" ? "muted" : "res-loss";
+          return `<tr><td><b>${esc(b.band)}</b></td><td>${b.claimedLo}%</td><td>${b.n}</td><td>${b.dirHits}/${b.n}</td><td>${b.dirRate == null ? "—" : (b.dirRate * 100).toFixed(1) + "%"}</td><td class="small ${vCls}">${vTxt}</td></tr>`;
+        }).join("") + `</tbody></table></div>
+        <div class="muted small" style="margin-top:6px">Measured against directional accuracy (price on the signaled side after 10 days) — not the 1:6 target rate, which no honest confidence number can promise. Overall directional accuracy: <b>${cal.overall == null ? "—" : (cal.overall * 100).toFixed(1) + "% (" + cal.dirHits + "/" + cal.total + ")"}</b>. The live verdict panel now shows these calibrated odds next to every signal.</div>`;
     }
     html += `<div class="muted small" style="margin-top:10px">📉 ${o.timeouts} signal${o.timeouts === 1 ? "" : "s"} neither hit TP1 nor the stop within the 10-day hold — excluded from hit rate. Bars of history replayed: ${r.bars}. Signals on consecutive days overlap, so treat counts as a tendency, not independent samples.</div>`;
     el.innerHTML = html;
