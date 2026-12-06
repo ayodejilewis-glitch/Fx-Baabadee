@@ -579,6 +579,9 @@
       keyIn.value = "";
       refresh();
       toast(AV.hasKey() ? "AI key saved to this browser" : "AI key was empty — nothing saved", 5000);
+      // Key just saved while a chart is already analyzed — fire the ensemble now
+      // so the user sees AGREE/DISSENT without re-uploading or re-analyzing.
+      if (AV.hasKey() && lastResult && uploadedImg && AV.getEnsemble()) maybeRunEnsemble(lastResult, lastMeta);
     });
     $("btnAiClear").addEventListener("click", () => { AV.setKey(""); refresh(); toast("AI key cleared from this browser", 4000); });
     $("btnAiOpinion").addEventListener("click", async () => {

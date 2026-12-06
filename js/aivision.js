@@ -1,5 +1,5 @@
 /* Imperium-FX \u2014 AI vision second opinion (Tier 2b)
- * Sends the uploaded chart image to a multimodal model (Mistral Pixtral or
+ * Sends the uploaded chart image to a multimodal model (Mistral Ministral 3 or
  * OpenAI) for an independent read: candle patterns, trendlines, anything the
  * pixel analyzer misses. The API key lives ONLY in this browser's localStorage.
  *
@@ -17,7 +17,13 @@
   const PROVIDERS = {
     mistral: {
       url: "https://api.mistral.ai/v1/chat/completions",
-      defaultModel: "pixtral-12b-2409",
+      /* Pixtral 12B (pixtral-12b-2409) was RETIRED from Mistral's API on
+       * 2025-12-31 \u2014 every call returned HTTP 400 invalid_model. The documented
+       * replacement is Ministral 3 (14B), vision-capable. The -latest alias is
+       * used for durability across future Mistral model version bumps.
+       * Ids verified against docs.mistral.ai/models (v25.12):
+       *   ministral-3-14b-25-12 / ministral-14b-2512 / ministral-14b-latest */
+      defaultModel: "ministral-14b-latest",
       image: url => ({ type: "image_url", image_url: url })
     },
     openai: {
@@ -42,6 +48,15 @@
   function getModel() { return (settings().model || "").trim() || PROVIDERS[getProvider()].defaultModel; }
   function setModel(m) { const s = settings(); s.model = (m || "").trim(); save(s); }
   function hasKey() { return !!getKey(); }
+
+  /* Provider-retired model ids \u2192 replacement. Users who explicitly typed a
+   * retired id into the Model field (or have it saved) are transparently
+   * migrated instead of receiving a guaranteed HTTP 400. */
+  const RETIRED = { "pixtral-12b-2409": "ministral-14b-latest" };
+  function resolveModel() {
+    const m = getModel();
+    return RETIRED[m] || m;
+  }
 
   /* Ensemble toggle: when on (default) AND a key is set, every analysis gets
    * one automatic vision read whose agreement/dissent is shown and stored.
@@ -113,7 +128,7 @@
       ? " Chart context: " + [meta.pair || meta.assumedPairKey || "", meta.timeframe || "", meta.currentPrice != null ? "current price " + meta.currentPrice : ""].filter(Boolean).join(", ") + "."
       : "";
     const body = {
-      model: getModel(),
+      model: resolveModel(),
       temperature: 0.2,
       max_tokens: 700,
       messages: [{
@@ -124,19 +139,28 @@
         ]
       }]
     };
-    const j = await fetchJSON(prov.url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
-      body: JSON.stringify(body)
-    });
+    let j;
+    try {
+      j = await fetchJSON(prov.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
+        body: JSON.stringify(body)
+      });
+    } catch (err) {
+      const msg = String(err && err.message || "");
+      if (/HTTP 400/.test(msg) && /invalid model|invalid_model/i.test(msg)) {
+        throw new Error(msg + " \u2014 this model was retired by the provider. Clear the Model field to use the current default (" + prov.defaultModel + "), or paste a current model id from docs.mistral.ai/models.");
+      }
+      throw err;
+    }
     const text = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
     const verdict = parseVerdict(text);
-    verdict.model = getModel();
+    verdict.model = resolveModel();
     verdict.provider = getProvider();
     return verdict;
   }
 
-  const api = { PROVIDERS, getKey, setKey, getProvider, setProvider, getModel, setModel, hasKey, getEnsemble, setEnsemble, ensembleStatus, analyzeImage, parseVerdict, PROMPT };
+  const api = { PROVIDERS, RETIRED, resolveModel, getKey, setKey, getProvider, setProvider, getModel, setModel, hasKey, getEnsemble, setEnsemble, ensembleStatus, analyzeImage, parseVerdict, PROMPT };
   root.FXLensAIVision = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -84,3 +84,11 @@ test("aivision ensemble toggle: defaults on, round-trips, persists independently
     globalThis.localStorage = saved;
   }
 });
+
+test("aivision: default Mistral model is a live id (pixtral-12b-2409 was retired 2025-12-31)", () => {
+  assert.equal(AV.PROVIDERS.mistral.defaultModel, "ministral-14b-latest");
+  assert.notEqual(AV.PROVIDERS.mistral.defaultModel, "pixtral-12b-2409");
+  // transparent migration: a user with the retired id saved resolves to the replacement
+  assert.equal(AV.RETIRED["pixtral-12b-2409"], "ministral-14b-latest");
+  assert.equal(AV.resolveModel(), "ministral-14b-latest");
+});

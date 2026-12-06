@@ -132,8 +132,8 @@
             <summary>🤖 AI second opinion — optional vision model (click to configure)</summary>
             <div style="margin-top:8px">A multimodal vision model reads your chart independently (candle patterns, trendlines) and is shown as a <b>separate, unmeasured</b> card — it is never blended into the measured verdict. Runs only when you click the button (each call costs a fraction of a cent). Free key at <b>console.mistral.ai</b>; stored only in this browser.
             <div class="form-grid" style="margin-top:8px">
-              <label>Provider<select id="aiProvider"><option value="mistral" selected>Mistral (Pixtral — free tier)</option><option value="openai">OpenAI (gpt-4o-mini)</option></select></label>
-              <label>Model<input id="aiModel" type="text" placeholder="default: pixtral-12b-2409"></label>
+              <label>Provider<select id="aiProvider"><option value="mistral" selected>Mistral (Ministral 3 — free tier)</option><option value="openai">OpenAI (gpt-4o-mini)</option></select></label>
+              <label>Model<input id="aiModel" type="text" placeholder="default: ministral-14b-latest"></label>
               <label>API key<input id="aiKey" type="password" placeholder="paste key — stays in this browser" autocomplete="off"></label>
             </div>
             <div style="margin-top:8px"><label class="small"><input type="checkbox" id="aiEnsemble" checked> 🤝 Auto-ensemble: run the vision read on every analysis (one API call per run; AGREE/DISSENT is shown and stored with the signal — it never changes the measured verdict)</label></div>
@@ -369,7 +369,7 @@
 <script src="js/rates.js?v=45"></script>
 <script src="js/model.js?v=45"></script>
 <script src="js/backtest.js?v=46"></script>
-<script src="js/aivision.js?v=45"></script>
-<script src="js/app.js?v=48"></script>
+<script src="js/aivision.js?v=49"></script>
+<script src="js/app.js?v=49"></script>
 </body>
 </html>
