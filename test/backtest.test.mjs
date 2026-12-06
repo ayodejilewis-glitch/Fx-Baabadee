@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import F from "../js/feeds.js";
 import A from "../js/analyzer.js";
 import B from "../js/backtest.js";
+import E from "../js/events.js";
 
 test("backtest: steady uptrend produces BUY signals that reach TP1", () => {
   const closes = Array.from({ length: 160 }, (_, i) => 1.05 + i * 0.005);
@@ -123,4 +124,21 @@ test("backtest: collectSignals with slowWindow starts at the slow window for fai
   const closes = Array.from({ length: 140 }, (_, i) => 1.08 + Math.sin(i / 5) * 0.02);
   const sigs = B.collectSignals(closes, { tf: "1D", slowWindow: 120 });
   assert.ok(sigs.every(s => s.idx >= 120), "confluence signals must start at the slow window");
+});
+
+test("backtest: eventFilter vetoes only signals inside the pre-event window", () => {
+  const dates = ["2026-12-04", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"];
+  const sigs = [
+    { idx: 0, action: "BUY" },  // Thu -> NFP next day (1 day before) -> veto
+    { idx: 1, action: "BUY" },  // Mon -> FOMC Wed (2 days) -> veto
+    { idx: 2, action: "BUY" },  // Tue -> FOMC Wed (1 day) -> veto
+    { idx: 3, action: "SELL" }, // FOMC day itself -> veto
+    { idx: 4, action: "SELL" }, // after -> keep
+    { idx: 5, action: "SELL" }  // well clear -> keep
+  ];
+  const ef = B.eventFilter(sigs, dates, 3);
+  assert.equal(ef.enabled, true);
+  assert.equal(ef.vetoed, 4, `expected 4 vetoes, got ${ef.vetoed}`);
+  assert.equal(ef.sigs.length, 2);
+  assert.deepEqual(ef.sigs.map(s => s.idx), [4, 5]);
 });

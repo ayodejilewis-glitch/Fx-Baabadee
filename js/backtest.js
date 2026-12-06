@@ -145,6 +145,22 @@
     return { k: Math.min(Math.max(k, 1), maxR), n: cal.length };
   }
 
+  /* Event-aware risk: veto signals fired within preDays calendar days BEFORE a
+   * high-impact scheduled event (FOMC/ECB decisions, US NFP). Uses bar dates so
+   * the filter is exact, and reports how many signals it removed. */
+  function eventFilter(sigs, dates, preDays) {
+    const EV = root.FXLensEvents;
+    if (!EV || !Array.isArray(dates) || dates.length === 0) return { sigs, vetoed: 0, enabled: false };
+    const events = EV.highImpactDates();
+    const kept = [], vetoed = [];
+    sigs.forEach(s => {
+      const d = dates[s.idx];
+      const until = EV.daysUntilNextEvent(d, preDays, events);
+      if (until === null) kept.push(s); else vetoed.push(s);
+    });
+    return { sigs: kept, vetoed: vetoed.length, enabled: true };
+  }
+
   function simulateTrades(closes, opts) {
     opts = opts || {};
     const prof = A.tfProfile(opts.tf || TF);
@@ -198,7 +214,7 @@
     } finally { if (timer) clearTimeout(timer); }
   }
 
-  async function fetchCloses(pair, days) {
+  async function fetchSeries(pair, days) {
     const list = (F && F.MAJORS) || MAJORS_FALLBACK;
     const m = list.find(x => x.pair === pair || x.pair.replace("/", "") === pair);
     if (!m) throw new Error("Unsupported pair " + pair);
@@ -210,17 +226,23 @@
     for (const url of endpoints) {
       try {
         const j = await fetchJSON(url);
-        const dates = Object.keys((j && j.rates) || {}).sort();
-        if (dates.length < 40) continue;
-        const closes = dates.map(dt => j.rates[dt][m.to]).filter(v => typeof v === "number");
-        if (closes.length >= 40) return closes;
+        const all = Object.keys((j && j.rates) || {}).sort();
+        if (all.length < 40) continue;
+        const rows = all.map(dt => [dt, j.rates[dt][m.to]]).filter(r => typeof r[1] === "number");
+        if (rows.length >= 40) return { dates: rows.map(r => r[0]), closes: rows.map(r => r[1]) };
       } catch (e) { /* try next endpoint */ }
     }
     throw new Error("No historical data reachable for " + pair);
   }
 
+  async function fetchCloses(pair, days) {
+    const s = await fetchSeries(pair, days);
+    return s.closes;
+  }
+
   async function run(pair, days) {
-    const closes = await fetchCloses(pair, days || 90);
+    const series = await fetchSeries(pair, days || 90);
+    const closes = series.closes;
     const maxR = rrOf(TF);
     const sigs = collectSignals(closes, { tf: TF });
     const trades = resolveAt(sigs, closes, maxR);
@@ -285,16 +307,39 @@
       };
     }
 
+    /* Event-aware risk: same baseline signals, but those fired within 3 calendar
+     * days before a high-impact scheduled event are vetoed. Resolved at the
+     * fixed plan so the only difference versus `trades` is the veto. */
+    const PRE_DAYS = 3;
+    const ef = eventFilter(sigs, series.dates, PRE_DAYS);
+    let eventRisk;
+    if (ef.enabled) {
+      const keptTr = resolveAt(ef.sigs, closes, maxR);
+      const sK = summarize(keptTr);
+      const dirK = keptTr.length ? keptTr.filter(t => t.dirOk).length / keptTr.length : null;
+      eventRisk = {
+        enabled: true, preDays: PRE_DAYS, vetoed: ef.vetoed,
+        baseline: { signals: sigs.length, dirRate: directional.rate, overall, expectancy: expectancy(overall, maxR) },
+        filtered: { signals: ef.sigs.length, dirRate: dirK, overall: sK, expectancy: expectancy(sK, maxR) },
+        note: `Signals fired within ${PRE_DAYS} days before a high-impact scheduled event (FOMC and ECB rate decisions, US non-farm payrolls) are vetoed \u2014 ${ef.vetoed} removed. NFP dates are approximate (first Friday); CPI, GDP and other releases are not covered yet, so this is a floor, not a complete event map.`
+      };
+    } else {
+      eventRisk = {
+        enabled: false,
+        note: `Event dates unavailable \u2014 the event-aware risk check could not run.`
+      };
+    }
+
     return {
       pair, bars: closes.length, trades, overall, rr,
       bands: confidenceBands(trades),
       actions: byAction(trades),
       breakeven: 1 / (1 + rr),
-      directional, adaptive, confluence
+      directional, adaptive, confluence, eventRisk
     };
   }
 
-  const api = { simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, run, WINDOW, HOLD, CAL_MIN, SLOW_GATE };
+  const api = { simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter };
   root.FXLensBacktest = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
