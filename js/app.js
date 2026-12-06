@@ -535,8 +535,16 @@
   let aiEnsembleRunning = false;
   function maybeRunEnsemble(r, meta) {
     const AV = window.FXLensAIVision;
-    if (!AV || !AV.hasKey || !AV.hasKey() || !AV.getEnsemble || !AV.getEnsemble() || !uploadedImg || aiEnsembleRunning) return;
+    if (!AV || !AV.getEnsemble || !AV.getEnsemble() || !uploadedImg || aiEnsembleRunning) return;
     const out = $("aiOpinion");
+    if (!out) return;
+    if (!AV.hasKey || !AV.hasKey()) {
+      // Ensemble is armed but keyless — surface the activation step instead of staying silent.
+      const cfg = $("aiConfigBox");
+      out.classList.remove("hidden");
+      out.innerHTML = `<div class="risk-note">🤝 <b>AI ensemble is ON but not activated.</b> Paste a free key from <b>console.mistral.ai</b> ${cfg ? 'in the <b>AI second opinion</b> box below' : "in the AI settings"} and hit <b>Save AI key</b> — every analysis will then get an automatic AGREE/DISSENT vision read. The key is stored only in this browser.</div>`;
+      return;
+    }
     if (!out) return;
     aiEnsembleRunning = true;
     out.classList.remove("hidden");
