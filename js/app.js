@@ -734,6 +734,23 @@
         html += `<div class="muted small" style="margin-top:6px">${esc(ad.note)}</div>`;
       }
     }
+    if (r.confluence) {
+      const cf = r.confluence;
+      html += `<div class="box-label" style="margin:12px 0 6px">🕸 Multi-timeframe confluence — slow-trend veto</div>`;
+      if (cf.enabled) {
+        const fmtDir = v => v == null ? "—" : (v * 100).toFixed(1) + "%";
+        const fmtExp = v => v == null ? "—" : (v >= 0 ? "+" : "") + v.toFixed(2) + "R";
+        const b = cf.baseline, f = cf.filtered;
+        const fBetter = f.expectancy != null && b.expectancy != null && f.expectancy > b.expectancy;
+        html += `<div class="table-wrap"><table class="table"><thead><tr><th>Configuration</th><th>Signals</th><th>Dir. accuracy</th><th>Decided</th><th>Hit rate (1:6)</th><th>Expectancy</th></tr></thead><tbody>
+          <tr><td><b>Baseline (fast window only)</b></td><td>${b.signals}</td><td>${fmtDir(b.dirRate)}</td><td>${b.overall.decided}</td><td>${b.overall.hitRate == null ? "—" : (b.overall.hitRate * 100).toFixed(1) + "%"}</td><td class="${b.expectancy != null && b.expectancy >= 0 ? "res-win" : "res-loss"}">${fmtExp(b.expectancy)}</td></tr>
+          <tr><td><b>Confluence (fast + slow agree)</b></td><td>${f.signals}</td><td>${fmtDir(f.dirRate)}</td><td>${f.overall.decided}</td><td>${f.overall.hitRate == null ? "—" : (f.overall.hitRate * 100).toFixed(1) + "%"}</td><td class="${f.expectancy != null && f.expectancy >= 0 ? "res-win" : "res-loss"}">${fmtExp(f.expectancy)}</td></tr>
+        </tbody></table></div>
+        <div class="muted small" style="margin-top:6px">${esc(cf.note)} ${fBetter ? "The confluence filter improves expectancy — this is the configuration to trade." : "The confluence filter does not improve expectancy on this pair — the baseline stays."}</div>`;
+      } else {
+        html += `<div class="muted small" style="margin-top:6px">${esc(cf.note)}</div>`;
+      }
+    }
     html += `<div class="muted small" style="margin-top:10px">📉 ${o.timeouts} signal${o.timeouts === 1 ? "" : "s"} neither hit TP1 nor the stop within the 10-day hold — excluded from hit rate. Bars of history replayed: ${r.bars}. Signals on consecutive days overlap, so treat counts as a tendency, not independent samples.</div>`;
     el.innerHTML = html;
   }

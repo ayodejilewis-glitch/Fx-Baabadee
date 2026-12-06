@@ -101,3 +101,26 @@ test("backtest: adaptive target needs CAL_MIN calibration signals and stays with
   assert.ok(cal.k >= 1 && cal.k <= 6, `calibrated target ${cal.k} outside [1,6]`);
   assert.ok(cal.n >= B.CAL_MIN);
 });
+
+test("backtest: confluence veto keeps trend-aligned signals and kills opposed ones", () => {
+  const uptrend = Array.from({ length: 200 }, (_, i) => 1.05 + i * 0.005);
+  const sigsBase = B.collectSignals(uptrend, { tf: "1D" }).filter(s => s.idx >= 120);
+  const sigsConf = B.collectSignals(uptrend, { tf: "1D", slowWindow: 120 });
+  assert.equal(sigsConf.length, sigsBase.length, "steady uptrend: slow window agrees, nothing vetoed");
+  assert.ok(sigsConf.every(s => s.action === "BUY"));
+
+  /* Long downtrend then a sharp late bounce: fast window screams BUY while the
+   * 120-bar trend is still bearish -> the confluence veto must step in. */
+  const mixed = [];
+  for (let i = 0; i < 190; i++) mixed.push(1.50 - i * 0.004);           // deep downtrend
+  for (let i = 0; i < 60; i++) mixed.push(mixed[189] + (i + 1) * 0.010); // sharp bounce
+  const base = B.collectSignals(mixed, { tf: "1D" }).filter(s => s.idx >= 120);
+  const conf = B.collectSignals(mixed, { tf: "1D", slowWindow: 120 });
+  assert.ok(conf.length < base.length, `expected vetoes in counter-trend bounce, base=${base.length} conf=${conf.length}`);
+});
+
+test("backtest: collectSignals with slowWindow starts at the slow window for fair comparison", () => {
+  const closes = Array.from({ length: 140 }, (_, i) => 1.08 + Math.sin(i / 5) * 0.02);
+  const sigs = B.collectSignals(closes, { tf: "1D", slowWindow: 120 });
+  assert.ok(sigs.every(s => s.idx >= 120), "confluence signals must start at the slow window");
+});

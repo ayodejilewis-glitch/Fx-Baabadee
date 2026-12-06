@@ -21,6 +21,7 @@
   const QUALITY = 0.85;
   const TF = "1D";
   const CAL_MIN = 10; // minimum calibration signals required for the adaptive target
+  const SLOW_GATE = 8; // slow-trend score magnitude that vetoes an opposed fast signal
 
   const MAJORS_FALLBACK = [
     { pair: "EUR/USD", from: "EUR", to: "USD" },
@@ -51,9 +52,14 @@
     const tf = opts.tf || TF;
     const prof = A.tfProfile(tf);
     const quality = opts.quality != null ? opts.quality : QUALITY;
+    const slow = opts.slowWindow || 0;
+    const slowGate = opts.slowGate != null ? opts.slowGate : SLOW_GATE;
     const sigs = [];
     if (!Array.isArray(closes) || closes.length < window + 2) return sigs;
-    for (let i = window; i < closes.length - 1; i++) {
+    /* With confluence on, both configurations start at the same bar so the
+     * comparison later is apples-to-apples on identical ranges. */
+    const start = slow ? Math.max(window, slow) : window;
+    for (let i = start; i < closes.length - 1; i++) {
       const pts = closes.slice(i - window, i + 1);
       const ind = A.computeIndicators(pts);
       const sig = A.scoreSignal(ind);
@@ -61,6 +67,11 @@
       const halfPts = pts.slice(-Math.max(12, Math.round(pts.length * 0.5)));
       const halfTotal = A.scoreSignal(A.computeIndicators(halfPts)).total;
       if (action !== "HOLD" && Math.abs(halfTotal) >= 8 && Math.sign(halfTotal) !== Math.sign(sig.total)) action = "HOLD";
+      if (action !== "HOLD" && slow) {
+        const slowPts = closes.slice(i - slow, i + 1);
+        const slowTotal = A.scoreSignal(A.computeIndicators(slowPts)).total;
+        if (Math.abs(slowTotal) >= slowGate && Math.sign(slowTotal) !== Math.sign(sig.total)) action = "HOLD";
+      }
       if (action === "HOLD") continue;
       const conf = A.computeConfidence(sig.total, quality, ind.volatility, tf, action);
       sigs.push({
@@ -247,16 +258,43 @@
       };
     }
 
+    /* Multi-timeframe confluence: same pipeline, but a signal is vetoed when a
+     * slow 120-bar trend strongly opposes it. Compared on identical bar ranges
+     * against the baseline (fast window only), resolved at the fixed plan. */
+    const slowW = 2 * WINDOW;
+    let confluence;
+    if (closes.length >= slowW + 10) {
+      const baseSigs = collectSignals(closes, { tf: TF }).filter(s => s.idx >= slowW);
+      const confSigs = collectSignals(closes, { tf: TF, slowWindow: slowW });
+      const vetoed = baseSigs.length - confSigs.length;
+      const baseTr = resolveAt(baseSigs, closes, maxR);
+      const confTr = resolveAt(confSigs, closes, maxR);
+      const sB = summarize(baseTr), sC = summarize(confTr);
+      const dirRate = tr => tr.length ? tr.filter(t => t.dirOk).length / tr.length : null;
+      confluence = {
+        enabled: true, slowWindow: slowW, gate: SLOW_GATE,
+        baseline: { signals: baseSigs.length, dirRate: dirRate(baseTr), overall: sB, expectancy: expectancy(sB, maxR) },
+        filtered: { signals: confSigs.length, dirRate: dirRate(confTr), overall: sC, expectancy: expectancy(sC, maxR) },
+        vetoed,
+        note: `A signal fires only when the ${WINDOW}-bar momentum and the ${slowW}-bar trend agree in direction; ${vetoed} opposed signal${vetoed === 1 ? " was" : "s were"} vetoed. Both columns resolved at the fixed 1:${maxR.toFixed(1)} plan over identical history.`
+      };
+    } else {
+      confluence = {
+        enabled: false,
+        note: `History too short for the slow-trend confluence check (needs at least ${slowW + 10} bars; got ${closes.length}). Run a longer history.`
+      };
+    }
+
     return {
       pair, bars: closes.length, trades, overall, rr,
       bands: confidenceBands(trades),
       actions: byAction(trades),
       breakeven: 1 / (1 + rr),
-      directional, adaptive
+      directional, adaptive, confluence
     };
   }
 
-  const api = { simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, run, WINDOW, HOLD, CAL_MIN };
+  const api = { simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, run, WINDOW, HOLD, CAL_MIN, SLOW_GATE };
   root.FXLensBacktest = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
