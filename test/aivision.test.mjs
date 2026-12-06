@@ -95,7 +95,7 @@ test("aivision: default Mistral model is a live id (pixtral-12b-2409 was retired
 
 test("aivision: Gemini provider exists as the free-tier path (Mistral free API tier removed 2026)", () => {
   assert.equal(AV.PROVIDERS.gemini.url, "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
-  assert.equal(AV.PROVIDERS.gemini.defaultModel, "gemini-3.8-flash");
+  assert.equal(AV.PROVIDERS.gemini.defaultModel, "gemini-3.5-flash-lite");
   // same OpenAI-compatible image part shape as the OpenAI provider
   assert.deepEqual(AV.PROVIDERS.gemini.image("data:image/png;base64,AAA"), { type: "image_url", image_url: { url: "data:image/png;base64,AAA" } });
 });
@@ -120,4 +120,10 @@ test("aivision: vision payload sanity - token headroom for thinking models + dow
   assert.equal(typeof AV.maybeDownscale, "function");
   // in Node (no DOM) the helper passes data through unchanged
   return AV.maybeDownscale("data:image/png;base64,AAA").then(d => assert.equal(d, "data:image/png;base64,AAA"));
+});
+
+test("aivision: default Gemini model is the fast lite id with a fallback chain (3.8-flash reads timed out in the field)", () => {
+  assert.equal(AV.PROVIDERS.gemini.defaultModel, "gemini-3.5-flash-lite");
+  assert.equal(AV.PROVIDERS.gemini.fastModel, "gemini-3.5-flash-lite");
+  assert.equal(AV.PROVIDERS.mistral.fastModel, undefined);
 });

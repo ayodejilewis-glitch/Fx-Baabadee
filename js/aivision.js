@@ -39,9 +39,12 @@
     gemini: {
       url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
       /* gemini-2.5-flash was shut down for new projects on 2026-12-01 (new keys
-       * get HTTP 404). The documented free-tier replacement is gemini-3.8-flash
-       * (vision-capable). Verified against aistudio.google.com/docs/changelog. */
-      defaultModel: "gemini-3.8-flash",
+       * get HTTP 404). gemini-3.8-flash works but its thinking + free-tier
+       * queues made real chart reads time out at 180s in the field, so the
+       * default is the FAST lite model (~500 free requests/day vs ~20 on
+       * 3.8-flash). Verified against aistudio.google.com/docs. */
+      defaultModel: "gemini-3.5-flash-lite",
+      fastModel: "gemini-3.5-flash-lite",
       /* Gemini 3 Flash defaults to HIGH thinking on the API, which is slow
        * enough to blow request timeouts. Google's OpenAI-compat layer accepts
        * reasoning_effort; "low" keeps latency sane (reasoning cannot be fully
@@ -192,6 +195,24 @@
     }
   }
 
+  /* Map provider/HTTP failures to actionable, layer-specific guidance. */
+  function mapProvErr(err, prov) {
+    const msg = String(err && err.message || "");
+    if (/failed to fetch|networkerror|load failed/i.test(msg)) {
+      return new Error("Could not reach " + prov.url.replace(/^https:\/\/([^/]+).*/, "$1") + " from the browser. This is a page/network/extension issue, not a key problem: 1) hard-refresh the app (Ctrl+Shift+R) so the page's security policy is current, 2) disable ad/privacy extensions for this site, 3) check the network isn't blocking the provider, 4) use the Test connection button to re-check.");
+    }
+    if (/HTTP 400/.test(msg) && /invalid model|invalid_model/i.test(msg)) {
+      return new Error(msg + " \u2014 this model was retired by the provider. Clear the Model field to use the current default (" + prov.defaultModel + "), or paste a current model id from the provider's docs.");
+    }
+    if (/HTTP 404/.test(msg)) {
+      return new Error(msg + " \u2014 this model id was not found (providers retire old ids). Clear the Model field to use the current default (" + prov.defaultModel + "), or pick a current id from the provider's model list.");
+    }
+    if (/HTTP 402/.test(msg)) {
+      return new Error(msg + " \u2014 this provider's plan no longer includes API access (Mistral removed its free API tier in 2026). Either enable pay-as-you-go billing in console.mistral.ai, or switch Provider to Google Gemini and use a free key from aistudio.google.com.");
+    }
+    return err;
+  }
+
   async function analyzeImage(dataUrl, meta) {
     const apiKey = getKey();
     if (!apiKey) throw new Error("No AI key set \u2014 add one in the AI second-opinion box (free Gemini key at aistudio.google.com; Mistral now requires paid billing for API access), or skip this step.");
@@ -214,36 +235,36 @@
       }]
     };
     if (prov.extra) Object.assign(body, prov.extra);
-    let j;
-    try {
-      j = await fetchJSON(prov.url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
-        body: JSON.stringify(body)
-      }, 180000);
-    } catch (err) {
-      const msg = String(err && err.message || "");
-      if (/abort/i.test(msg) || (err && err.name === "AbortError")) {
-        throw new Error("The vision model didn\u2019t respond within 180s (thinking models and free-tier queues can be slow) \u2014 try again, or set the Model field to a faster id like gemini-3.5-flash-lite.");
+    const isTimeout = e => /abort/i.test(String(e && e.message || "")) || (e && e.name === "AbortError");
+    // Fallback chain: if the primary (thinking) model times out, retry once
+    // with the provider's fast model instead of surfacing an error.
+    let models = [resolveModel()];
+    if (getProvider() === "gemini" && resolveModel() !== prov.fastModel) models.push(prov.fastModel);
+    let j = null, usedModel = null, lastErr = null, fellBack = false;
+    for (let m = 0; m < models.length; m++) {
+      body.model = models[m];
+      try {
+        j = await fetchJSON(prov.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
+          body: JSON.stringify(body)
+        }, 180000);
+        usedModel = models[m];
+        fellBack = m > 0;
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (!isTimeout(err)) throw mapProvErr(err, prov);
       }
-      if (/failed to fetch|networkerror|load failed/i.test(msg)) {
-        throw new Error("Could not reach " + prov.url.replace(/^https:\/\/([^/]+).*/, "$1") + " from the browser. This is a page/network/extension issue, not a key problem: 1) hard-refresh the app (Ctrl+Shift+R) so the page's security policy is current, 2) disable ad/privacy extensions for this site, 3) check the network isn't blocking the provider, 4) use the Test connection button to re-check.");
-      }
-      if (/HTTP 400/.test(msg) && /invalid model|invalid_model/i.test(msg)) {
-        throw new Error(msg + " \u2014 this model was retired by the provider. Clear the Model field to use the current default (" + prov.defaultModel + "), or paste a current model id from the provider's docs.");
-      }
-      if (/HTTP 404/.test(msg)) {
-        throw new Error(msg + " \u2014 this model id was not found (providers retire old ids). Clear the Model field to use the current default (" + prov.defaultModel + "), or pick a current id from the provider's model list.");
-      }
-      if (/HTTP 402/.test(msg)) {
-        throw new Error(msg + " \u2014 this provider's plan no longer includes API access (Mistral removed its free API tier in 2026). Either enable pay-as-you-go billing in console.mistral.ai, or switch Provider to Google Gemini and use a free key from aistudio.google.com.");
-      }
-      throw err;
+    }
+    if (!j) {
+      throw new Error("The vision model didn\u2019t respond within 180s even after an automatic retry with the faster " + prov.fastModel + " (thinking models and free-tier queues can be slow) \u2014 try again in a minute, or switch Provider.");
     }
     const text = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
     const verdict = parseVerdict(text);
-    verdict.model = resolveModel();
+    verdict.model = usedModel || resolveModel();
     verdict.provider = getProvider();
+    if (fellBack) verdict.fallback = true;
     return verdict;
   }
 

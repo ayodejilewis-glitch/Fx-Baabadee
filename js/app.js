@@ -663,6 +663,7 @@
         <div class="sig-lv"><span>Agreement</span><b class="${agreeCls}">${agreeTxt}</b></div>
       </div>
       ${v.patterns.length ? `<div class="muted small">🗮 Patterns the model sees: ${v.patterns.map(p => esc(p)).join(" · ")}</div>` : ""}
+      ${v.fallback ? `<div class="muted small" style="margin-top:6px">⏱️ The primary vision model timed out — this read was completed automatically with the faster ${esc(v.model)}.</div>` : ""}
       ${v.summary ? `<div style="margin-top:8px" class="small">${esc(v.summary)}</div>` : ""}
       ${(v.support != null || v.resistance != null) ? `<div class="muted small" style="margin-top:6px">Model's levels — support: ${lv(v.support)} · resistance: ${lv(v.resistance)}</div>` : ""}
       ${v.risks.length ? `<div class="muted small" style="margin-top:6px">⚠️ Model-flagged risks: ${v.risks.map(x => esc(x)).join(" · ")}</div>` : ""}
