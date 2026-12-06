@@ -90,3 +90,57 @@ test("pro filters: too-short daily history leaves the confluence check disabled"
   assert.equal(r.action, "BUY");
   assert.equal(r.pro.confluence.enabled, false);
 });
+
+/* ---------------- 90% delivery gate ---------------- */
+
+const bandsFixture = (rate) => [
+  { band: "70%+", claimedLo: 70, n: 20, dirHits: Math.round(20 * rate), dirRate: rate },
+  { band: "60\u201369%", claimedLo: 60, n: 20, dirHits: Math.round(20 * rate), dirRate: rate },
+  { band: "50\u201359%", claimedLo: 50, n: 20, dirHits: Math.round(20 * rate), dirRate: rate }
+];
+
+test("delivery gate: band with >=90% measured delivery keeps the signal", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, { deliveryGate: { bands: bandsFixture(0.95), total: 60 } }));
+  assert.ok(!r.error, r.error || "");
+  assert.equal(r.action, "BUY");
+  assert.equal(r.gate.enabled, true);
+  assert.equal(r.gate.pass, true);
+  assert.ok(r.narrative.includes("DELIVERY GATE"), r.narrative.slice(-300));
+});
+
+test("delivery gate: band below 90% measured delivery is held to HOLD", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, { deliveryGate: { bands: bandsFixture(0.5), total: 60 } }));
+  assert.ok(!r.error, r.error || "");
+  assert.equal(r.action, "HOLD");
+  assert.equal(r.gate.pass, false);
+  assert.ok(r.confidence <= 60, "HOLD confidence should sit in the 30-60 band, got " + r.confidence);
+  assert.ok(r.narrative.includes("no signal is issued"), r.narrative.slice(-300));
+});
+
+test("delivery gate: unmeasured band is held (strict)", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, { deliveryGate: { bands: [], total: 0 } }));
+  assert.ok(!r.error, r.error || "");
+  assert.equal(r.action, "HOLD");
+  assert.equal(r.gate.unmeasured, true);
+  assert.ok(r.narrative.includes("unmeasured"), r.narrative.slice(-300));
+});
+
+test("delivery gate: small-sample band (n<8) is treated as unmeasured", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  const bands = bandsFixture(1.0).map(b => Object.assign({}, b, { n: 5 }));
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, { deliveryGate: { bands, total: 15 } }));
+  assert.ok(!r.error, r.error || "");
+  assert.equal(r.action, "HOLD");
+  assert.equal(r.gate.unmeasured, true);
+});
+
+test("delivery gate: already-HOLD verdicts are untouched by the gate", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, { proFilters: true, dailyCloses: downTrend, deliveryGate: { bands: bandsFixture(0.5), total: 60 } }));
+  assert.ok(!r.error, r.error || "");
+  assert.equal(r.action, "HOLD");
+  assert.equal(r.gate, null); // gate never ran — verdict was already HOLD from the confluence veto
+});

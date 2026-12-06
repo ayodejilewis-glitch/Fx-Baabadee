@@ -115,6 +115,10 @@
             <input type="checkbox" id="inProFilters" checked style="margin-top:2px;accent-color:#22c55e">
             <span>🛡️ <b>Pro filters</b> — daily-trend confluence + event-aware risk <span class="muted small">(thresholds measured in the Backtest Lab)</span></span>
           </label>
+          <label style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;cursor:pointer;font-size:12.5px">
+            <input type="checkbox" id="inDeliveryGate" style="margin-top:2px;accent-color:#22c55e">
+            <span>🎯 <b>90% delivery gate</b> — only issue signals whose confidence band measured ≥90% directional on this pair <span class="muted small">(strict: unmeasured = no signal; measured by the Backtest Lab, cached 24h)</span></span>
+          </label>
           <button class="btn btn-block" id="btnAiOpinion" style="margin-top:8px">🤖 AI second opinion (vision model)</button>
           <details class="risk-note" id="aiConfigBox" style="margin-top:10px">
             <summary>🤖 AI second opinion — optional vision model (click to configure)</summary>
@@ -340,7 +344,7 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="js/analyzer.js?v=34"></script>
+<script src="js/analyzer.js?v=35"></script>
 <script src="js/feeds.js?v=26"></script>
 <script src="js/tools.js?v=26"></script>
 <script src="js/journal.js?v=26"></script>
@@ -351,6 +355,6 @@
 <script src="js/intraday.js?v=31"></script>
 <script src="js/backtest.js?v=31"></script>
 <script src="js/aivision.js?v=32"></script>
-<script src="js/app.js?v=34"></script>
+<script src="js/app.js?v=35"></script>
 </body>
 </html>

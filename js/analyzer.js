@@ -402,11 +402,40 @@
       }
     }
 
-    const conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, action);
+let conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, action);
+
+    /* 90% delivery gate (opt-in, wired from the app): the verdict may only be
+     * issued if this confidence band has MEASURED >= 90% directional delivery on
+     * this pair's own history (minimum 8 samples). Unmeasured bands hold too —
+     * strict by design: no signal without a measured claim behind it. */
+    let gate = null;
+    if (meta.deliveryGate && action !== "HOLD") {
+      const TH = 0.9, MIN_N = 8;
+      const bandName = conf >= 70 ? "70%+" : conf >= 60 ? "60–69%" : "50–59%";
+      const b = (meta.deliveryGate.bands || []).find(x => x.band === bandName);
+      if (b && b.n >= MIN_N && b.dirRate != null) {
+        const pass = b.dirRate >= TH;
+        gate = { enabled: true, threshold: TH, band: bandName, dirRate: b.dirRate, n: b.n, pass };
+        if (!pass) { action = "HOLD"; tone = "neutral"; conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, action); }
+      } else {
+        gate = { enabled: true, threshold: TH, band: bandName, dirRate: b ? b.dirRate : null, n: b ? b.n : 0, pass: false, unmeasured: true };
+        action = "HOLD"; tone = "neutral";
+        conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, action);
+      }
+    }
+
     const plan = buildTradePlan(action, ind, meta);
     let narrative = buildNarrative(action, ind, plan, meta, conf);
     if (conflicted) {
       narrative += `\n\n⚖️ SIGNAL AGREEMENT — Your chart reads differently on the two horizons: the full-window score is ${total > 0 ? "+" : ""}${total} while the most recent half-window reads ${halfTotal > 0 ? "+" : ""}${halfTotal}. When the two horizons disagree this sharply, the honest verdict is no trade until one side confirms — direction calls issued on conflicted charts are coin flips dressed up as analysis.`;
+    }
+    if (gate) {
+      const pct = gate.dirRate != null ? Math.round(gate.dirRate * 100) + "%" : null;
+      narrative += gate.unmeasured
+        ? `\n\n🎯 90% DELIVERY GATE — the ${gate.band} band is unmeasured on this pair (needs ≥8 historical signals; have ${gate.n}). No measured claim, no signal: run the Backtest Lab for this pair to arm the gate.`
+        : gate.pass
+          ? `\n\n🎯 90% DELIVERY GATE ✓ — the ${gate.band} band has been directionally right ${pct} of the time on this pair's measured history (n=${gate.n}) — it clears the 90% bar, so the signal stands.`
+          : `\n\n🎯 90% DELIVERY GATE — the ${gate.band} band delivered ${pct} directional accuracy on this pair's history (n=${gate.n}), below the 90% bar. Per the gate you enabled, no signal is issued.`;
     }
     if (pro) {
       const fmtS = s => (s > 0 ? "+" : "") + s;
@@ -432,7 +461,7 @@
     }
 
     return {
-      action, tone, score: total, parts, confidence: conf, pro,
+      action, tone, score: total, parts, confidence: conf, pro, gate,
       indicators: {
         rsi: Math.round(ind.rsi * 10) / 10,
         structure: ind.structure.label,

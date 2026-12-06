@@ -369,6 +369,8 @@
       }
     }
 
+    const btn = $("btnAnalyze");
+    btn.disabled = true;
     /* Pro filters: higher-timeframe confluence + event-aware risk (toggle-gated). */
     if (!proPair && meta.assumedPairKey) proPair = meta.assumedPairKey;
     const proOn = !$("inProFilters") || $("inProFilters").checked;
@@ -380,8 +382,16 @@
         await prepareProFilters(meta, proMajor);
       } catch (e) { /* pro filters are optional — never block the analysis */ }
     }
-    const btn = $("btnAnalyze");
-    btn.disabled = true; btn.textContent = "🧠 Reading candles…";
+    /* 90% delivery gate: only issue signals whose confidence band has measured
+     * >= 90% directional delivery on this pair (strict — unmeasured bands hold). */
+    const gateOn = $("inDeliveryGate") && $("inDeliveryGate").checked;
+    if (gateOn && proMajor) {
+      try {
+        btn.textContent = "🎯 Measuring delivery\u2026";
+        meta.deliveryGate = await resolveDeliveryGateData(proMajor.pair);
+      } catch (e) { meta.deliveryGate = { bands: [], total: 0 }; }
+    }
+    btn.textContent = "🧠 Reading candles…";
     setTimeout(() => {
       try {
         const r = A.analyzeAndAnnotate(uploadedImg, meta, $("overlayCanvas"));
@@ -563,9 +573,18 @@
     const el = $("proNote");
     if (!el) return;
     const pro = r && r.pro;
-    if (!pro || (!pro.confluence.enabled && !pro.event.enabled)) { el.classList.add("hidden"); el.innerHTML = ""; return; }
+    const gate = r && r.gate;
+    if ((!pro || (!pro.confluence.enabled && !pro.event.enabled)) && !(gate && gate.enabled)) { el.classList.add("hidden"); el.innerHTML = ""; return; }
     el.classList.remove("hidden");
     let html = "";
+    if (gate && gate.enabled) {
+      const pct = gate.dirRate != null ? Math.round(gate.dirRate * 100) + "%" : null;
+      html += gate.unmeasured
+        ? `<div class="pro-warn">🎯 <b>90% delivery gate:</b> the ${esc(gate.band)} band is unmeasured on this pair (${gate.n} samples, needs ≥8) — no measured claim, no signal. Run the Backtest Lab for this pair to arm the gate.</div>`
+        : gate.pass
+          ? `<div class="pro-pass">🎯 <b>90% delivery gate ✓</b> — the ${esc(gate.band)} band measured <b>${pct}</b> directional accuracy on this pair (n=${gate.n}) — clears the 90% bar.</div>`
+          : `<div class="pro-veto">🎯 <b>90% delivery gate:</b> the ${esc(gate.band)} band measured only <b>${pct}</b> directional accuracy on this pair (n=${gate.n}) — below the 90% bar, no signal issued.</div>`;
+    }
     if (pro.confluence.enabled) {
       const sc = (pro.confluence.slowScore > 0 ? "+" : "") + pro.confluence.slowScore;
       html += pro.confluence.veto
@@ -581,11 +600,24 @@
     el.innerHTML = html;
   }
 
+  async function resolveDeliveryGateData(pairKey) {
+    const cal = await pairCalibration(pairKey);
+    if (!cal) return { bands: [], total: 0 };
+    return { bands: cal.bands || [], total: cal.total || 0, overall: cal.overall == null ? null : cal.overall };
+  }
+
   function initProFilters() {
     const cb = $("inProFilters");
     if (!cb) return;
     try { const v = localStorage.getItem("fxlens_profilters_v1"); if (v != null) cb.checked = v === "1"; } catch (e) {}
     cb.addEventListener("change", () => { try { localStorage.setItem("fxlens_profilters_v1", cb.checked ? "1" : "0"); } catch (e) {} });
+  }
+
+  function initDeliveryGate() {
+    const cb = $("inDeliveryGate");
+    if (!cb) return;
+    try { const v = localStorage.getItem("fxlens_deliverygate_v1"); if (v != null) cb.checked = v === "1"; } catch (e) {}
+    cb.addEventListener("change", () => { try { localStorage.setItem("fxlens_deliverygate_v1", cb.checked ? "1" : "0"); } catch (e) {} });
   }
 
   function showVerdict(r, meta) {
@@ -965,6 +997,8 @@
           return `<tr><td><b>${esc(b.band)}</b></td><td>${b.claimedLo}%</td><td>${b.n}</td><td>${b.dirHits}/${b.n}</td><td>${b.dirRate == null ? "—" : (b.dirRate * 100).toFixed(1) + "%"}</td><td class="small ${vCls}">${vTxt}</td></tr>`;
         }).join("") + `</tbody></table></div>
         <div class="muted small" style="margin-top:6px">Measured against directional accuracy (price on the signaled side after 10 days) — not the 1:6 target rate, which no honest confidence number can promise. Overall directional accuracy: <b>${cal.overall == null ? "—" : (cal.overall * 100).toFixed(1) + "% (" + cal.dirHits + "/" + cal.total + ")"}</b>. The live verdict panel now shows these calibrated odds next to every signal.</div>`;
+      const qual = cal.bands.filter(b => b.n >= 8 && b.dirRate != null && b.dirRate >= 0.9);
+      html += `<div class="muted small" style="margin-top:4px">🎯 <b>90% delivery gate:</b> ${qual.length ? qual.map(b => esc(b.band) + " → " + (b.dirRate * 100).toFixed(1) + "% (n=" + b.n + ")").join(" · ") + " — these band(s) pass; with the gate on, every other band is held to no-signal." : "no band reaches 90% measured delivery on this window — with the gate on, this pair issues no signals."}</div>`;
     }
     html += `<div class="muted small" style="margin-top:10px">📉 ${o.timeouts} signal${o.timeouts === 1 ? "" : "s"} neither hit TP1 nor the stop within the 10-day hold — excluded from hit rate. Bars of history replayed: ${r.bars}. Signals on consecutive days overlap, so treat counts as a tendency, not independent samples.</div>`;
     el.innerHTML = html;
@@ -1090,6 +1124,7 @@
     initBacktest();
     initAIVision();
     initProFilters();
+    initDeliveryGate();
     updateTfHint();
     renderSessions();
     renderDashboard();
