@@ -4,6 +4,18 @@ import ID from "../js/intraday.js";
 import A from "../js/analyzer.js";
 import B from "../js/backtest.js";
 
+test("intraday: provider errors map to actionable guidance", async () => {
+  const e401 = ID.friendlyHttpError(new Response(JSON.stringify({ message: "Invalid API key" }), { status: 401 }));
+  const m401 = await e401;
+  assert.ok(m401.includes("401") && m401.includes("Invalid API key"), m401);
+  assert.ok(m401.includes("rejected your API key"), "401 must explain the key was rejected");
+  assert.ok(m401.includes("Daily resolution keeps working"), "401 must state the fallback");
+  const m429 = await ID.friendlyHttpError(new Response("{}", { status: 429 }));
+  assert.ok(m429.includes("rate limit"), m429);
+  const m500 = await ID.friendlyHttpError(new Response("{}", { status: 500 }));
+  assert.equal(m500, "HTTP 500");
+});
+
 test("intraday: Twelve Data payload normalizes to sorted OHLC bars", () => {
   const j = { values: [
     { datetime: "2026-12-04 12:00:00", open: "1.0510", high: "1.0530", low: "1.0500", close: "1.0520" },

@@ -35,9 +35,19 @@
     const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 15000) : null;
     try {
       const res = await fetch(url, { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
-      if (!res.ok) throw new Error("HTTP " + res.status);
+      if (!res.ok) throw new Error(await friendlyHttpError(res));
       return await res.json();
     } finally { if (timer) clearTimeout(timer); }
+  }
+
+  /* Map provider HTTP errors to actionable guidance (401 = bad key, the
+   * by-far-most-common failure when a fresh key is pasted). */
+  async function friendlyHttpError(res) {
+    let msg = "HTTP " + res.status;
+    try { const j = await res.json(); if (j && j.message) msg += " \u2014 " + j.message; } catch (e) { /* body not JSON */ }
+    if (res.status === 401) msg += " \u2014 the data provider rejected your API key. Re-copy the FULL key from your provider dashboard (Twelve Data keys are 32 characters, no spaces), make sure you verified your account email, then save it again in the Data source box. Daily resolution keeps working without a key.";
+    if (res.status === 429) msg += " \u2014 free-tier rate limit reached; wait about a minute and run again.";
+    return msg;
   }
 
   function cacheGet(cacheKey, ttl) {
@@ -103,7 +113,7 @@
     return bars;
   }
 
-  const api = { INTERVALS, getKey, setKey, getProvider, setProvider, hasKey, fetchOHLC, normalizeTD, normalizeAV };
+  const api = { INTERVALS, getKey, setKey, getProvider, setProvider, hasKey, fetchOHLC, normalizeTD, normalizeAV, friendlyHttpError };
   root.FXLensIntraday = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
