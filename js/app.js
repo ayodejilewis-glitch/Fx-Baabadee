@@ -827,21 +827,101 @@
     el.innerHTML = html;
   }
 
+  /* Tier 2 — optional intraday OHLC data source (key lives in localStorage only). */
+  function initDataSources() {
+    const box = $("dataSourceBox");
+    if (!box || !window.FXLensIntraday) return;
+    const ID = window.FXLensIntraday;
+    const prov = $("dsProvider"), keyIn = $("dsKey"), st = $("dsStatus");
+    prov.value = ID.getProvider();
+    const refresh = () => {
+      st.innerHTML = ID.hasKey()
+        ? `✅ Key saved (provider: <b>${esc(ID.getProvider())}</b>) — stored only in this browser. Intraday resolutions are now available above.`
+        : "No key set — Daily resolution works without one; intraday bars (1h / 15m) need a free key.";
+    };
+    $("btnDsSave").addEventListener("click", () => {
+      ID.setProvider(prov.value);
+      ID.setKey(keyIn.value);
+      keyIn.value = "";
+      refresh();
+      toast(ID.hasKey() ? "API key saved to this browser — intraday backtests unlocked" : "Key was empty — nothing saved", 5000);
+    });
+    $("btnDsClear").addEventListener("click", () => {
+      ID.setKey("");
+      refresh();
+      toast("API key cleared from this browser", 4000);
+    });
+    refresh();
+  }
+
+  async function runIntradayBacktest(pair, interval) {
+    const ID = window.FXLensIntraday;
+    const cfg = ID.INTERVALS[interval];
+    $("btStatus").innerHTML = `⏳ Fetching real ${interval} OHLC bars for <b>${esc(pair)}</b> (${esc(ID.getProvider())}) and replaying the engine…`;
+    const r = await BT.runIntraday(pair, interval);
+    $("btStatus").innerHTML = `✅ Intraday backtest complete for <b>${esc(pair)}</b> · real ${interval} bars via ${esc(r.provider)} · timeframe ${esc(r.tf)}`;
+    renderIntraday(r);
+  }
+
+  function renderIntraday(r) {
+    const el = $("btResults");
+    const o = r.overall;
+    if (!o.trades) {
+      el.innerHTML = `<div class="empty-note">No directional signals fired on ${esc(r.pair)} at the ${esc(r.interval)} resolution — the engine stayed flat. That is an honest result too.</div>`;
+      return;
+    }
+    const hr = o.hitRate == null ? "—" : (o.hitRate * 100).toFixed(1) + "%";
+    const exp = BT.expectancy(o, r.rr);
+    const expTxt = exp == null ? "—" : (exp >= 0 ? "+" : "") + exp.toFixed(2) + "R";
+    const expCls = exp != null && exp >= 0 ? "res-win" : "res-loss";
+    const dir = r.directional;
+    let html = `<div class="sig-levels" style="margin:10px 0">
+      <div class="sig-lv"><span>Real OHLC bars replayed</span><b>${r.bars}</b></div>
+      <div class="sig-lv"><span>Signals fired</span><b>${o.trades}</b></div>
+      <div class="sig-lv"><span>Decided (stop vs target)</span><b>${o.decided}</b></div>
+      <div class="sig-lv"><span>Hit rate (target first)</span><b class="${o.hitRate != null && o.hitRate >= r.breakeven ? "res-win" : "res-loss"}">${hr}</b></div>
+      <div class="sig-lv"><span>Direction right (${r.interval} × ${r.trades.length ? Math.max(...r.trades.map(t => t.bars)) : 0} bars max)</span><b>${dir.rate == null ? "—" : (dir.rate * 100).toFixed(1) + "%"} <span class="muted small">(${dir.ok}/${dir.total})</span></b></div>
+      <div class="sig-lv"><span>Plan R:R</span><b>1:${r.rr.toFixed(1)}</b></div>
+      <div class="sig-lv"><span>Expectancy</span><b class="${expCls}">${expTxt}</b></div>
+      <div class="sig-lv"><span>Breakeven hit rate</span><b>${(r.breakeven * 100).toFixed(1)}%</b></div>
+    </div>`;
+    if (r.bands && r.bands.length) {
+      html += `<div class="box-label" style="margin:12px 0 6px">By confidence band — intraday</div>
+        <div class="table-wrap"><table class="table"><thead><tr><th>Band</th><th>Trades</th><th>Wins</th><th>Losses</th><th>Hit rate</th><th>Verdict</th></tr></thead><tbody>` +
+        r.bands.map(b => {
+          const v = trustVerdict(b, r.breakeven);
+          return `<tr><td><b>${esc(b.key)}</b></td><td>${b.trades}</td><td class="res-win">${b.wins}</td><td class="res-loss">${b.losses}</td><td>${b.hitRate == null ? "—" : (b.hitRate * 100).toFixed(1) + "%"}</td><td class="small ${v.cls}">${v.txt}</td></tr>`;
+        }).join("") + `</tbody></table></div>`;
+    }
+    html += `<div class="muted small" style="margin-top:10px">📉 ${esc(r.note)} Timeouts excluded from hit rate. Intraday signals overlap heavily — treat counts as a tendency, not independent samples.</div>`;
+    el.innerHTML = html;
+  }
+
   function initBacktest() {
     const sel = $("btPair");
     if (!sel || !BT) return;
     sel.innerHTML = (F.MAJORS || []).map(m => `<option value="${m.pair}">${m.pair}</option>`).join("");
+    initDataSources();
     $("btnBacktest").addEventListener("click", async () => {
-      const pair = sel.value, days = Number($("btDays").value) || 90;
-      $("btStatus").innerHTML = `⏳ Fetching ${days} days of ${esc(pair)} history and replaying the engine…`;
+      const pair = sel.value, res = ($("btRes") ? $("btRes").value : "daily-90");
       $("btResults").innerHTML = "";
       $("btnBacktest").disabled = true;
       try {
-        const r = await BT.run(pair, days);
-        $("btStatus").innerHTML = `✅ Backtest complete for <b>${esc(pair)}</b> · daily reference rates · timeframe 1D`;
-        renderBacktest(r);
+        if (res.startsWith("daily-")) {
+          const days = Number(res.split("-")[1]) || 90;
+          $("btStatus").innerHTML = `⏳ Fetching ${days} days of ${esc(pair)} history and replaying the engine…`;
+          const r = await BT.run(pair, days);
+          $("btStatus").innerHTML = `✅ Backtest complete for <b>${esc(pair)}</b> · daily reference rates · timeframe 1D`;
+          renderBacktest(r);
+        } else {
+          if (!window.FXLensIntraday || !window.FXLensIntraday.hasKey()) {
+            $("btStatus").innerHTML = `⚠️ Intraday bars need an API key — paste a free one in the <b>Data source</b> box above (stored only in this browser), or switch back to Daily.`;
+            return;
+          }
+          await runIntradayBacktest(pair, res);
+        }
       } catch (e) {
-        $("btStatus").innerHTML = `⚠️ Backtest failed: ${esc(e.message)} — check your connection and retry.`;
+        $("btStatus").innerHTML = `⚠️ Backtest failed: ${esc(e.message)}`;
       } finally {
         $("btnBacktest").disabled = false;
       }

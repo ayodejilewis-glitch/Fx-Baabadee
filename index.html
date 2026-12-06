@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.frankfurter.dev https://api.frankfurter.app https://open.er-api.com https://nfs.faireconomy.media https://api.coingecko.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.frankfurter.dev https://api.frankfurter.app https://open.er-api.com https://nfs.faireconomy.media https://api.coingecko.com https://api.twelvedata.com https://www.alphavantage.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <title>Imperium-FX — AI Forex Chart Analysis & Live Signals</title>
 <meta name="description" content="Upload a forex chart and get AI-powered BUY/SELL/HOLD recommendations with confidence levels, live rates, trading tools and an interactive assistant.">
@@ -275,12 +275,21 @@
         <div class="muted small" style="margin-bottom:12px">Replays the <b>exact Imperium signal engine</b> — indicators, scoring, thresholds, confidence and the agreement gate — over real historical daily reference rates (ECB via Frankfurter), then records what actually happened next: did the app's own TP1 hit before its own stop? Confidence bands show you exactly when to trust it and when not to.</div>
         <div class="form-grid" style="margin-bottom:12px">
           <label>Pair<select id="btPair"></select></label>
-          <label>History<select id="btDays"><option value="90" selected>90 days</option><option value="180">180 days</option><option value="365">1 year</option></select></label>
+          <label>History / resolution<select id="btRes"><option value="daily-90" selected>Daily · 90 days</option><option value="daily-180">Daily · 180 days</option><option value="daily-365">Daily · 1 year</option><option value="1h">1-hour bars · ~2 weeks (needs key)</option><option value="15m">15-minute bars · ~4 days (needs key)</option></select></label>
           <label>&nbsp;<button class="btn btn-primary" id="btnBacktest">🧮 Run backtest</button></label>
+        </div>
+        <div class="risk-note" id="dataSourceBox" style="margin-bottom:12px">
+          <b>🔓 Data source — optional intraday bars.</b> Daily resolution works with no key (ECB reference rates). For real intraday OHLC (1h / 15m) paste a free API key — it is stored only in this browser's localStorage, never sent anywhere except the provider, and never committed to this repository. Free keys: <b>twelvedata.com</b> (~800 req/day, recommended) or <b>alphavantage.co</b> (~25 req/day).
+          <div class="form-grid" style="margin-top:8px">
+            <label>Provider<select id="dsProvider"><option value="twelvedata" selected>Twelve Data (recommended)</option><option value="alphavantage">Alpha Vantage</option></select></label>
+            <label>API key<input id="dsKey" type="password" placeholder="paste key — stays in this browser" autocomplete="off"></label>
+            <label>&nbsp;<span><button class="btn" id="btnDsSave">Save key</button> <button class="btn" id="btnDsClear">Clear</button></span></label>
+          </div>
+          <div class="muted small" id="dsStatus" style="margin-top:6px"></div>
         </div>
         <div id="btStatus" class="muted small">Pick a pair and run the backtest — results below are measured, not promised.</div>
         <div id="btResults"></div>
-        <div class="risk-note">⚖️ Honest limits: daily reference rates give one close per business day, so intraday timeframes are not simulated; consecutive-day signals overlap; within each bar the stop is checked before the target (conservative). Past performance does not guarantee future results.</div>
+        <div class="risk-note">⚖️ Honest limits: in Daily mode reference rates give one close per business day, so intraday moves are approximated (pick a bar resolution with an API key for true OHLC); consecutive-day signals overlap; within each bar the stop is checked before the target (conservative). Past performance does not guarantee future results.</div>
       </div>
     </section>
     <section class="view hidden" id="view-journal">
@@ -320,7 +329,8 @@
 <script src="js/chat.js?v=26"></script>
 <script src="js/vision.js?v=26"></script>
 <script src="js/events.js?v=29"></script>
-<script src="js/backtest.js?v=30"></script>
-<script src="js/app.js?v=30"></script>
+<script src="js/intraday.js?v=31"></script>
+<script src="js/backtest.js?v=31"></script>
+<script src="js/app.js?v=31"></script>
 </body>
 </html>

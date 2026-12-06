@@ -113,6 +113,53 @@
     return trades;
   }
 
+  /* Resolve signals against real OHLC bars: within a bar the stop is checked
+   * against the bar's low/high BEFORE the target (conservative, same
+   * convention as the daily close-only walk). */
+  function resolveAtOHLC(sigs, bars, targetR) {
+    const trades = [];
+    sigs.forEach(s => {
+      const tp = s.stopDist * targetR;
+      let outcome = "timeout", held = 0;
+      for (let j = s.idx + 1; j <= s.last; j++) {
+        held = j - s.idx;
+        const b = bars[j];
+        if (s.long ? b.l <= s.entry - s.stopDist : b.h >= s.entry + s.stopDist) { outcome = "loss"; break; }
+        if (s.long ? b.h >= s.entry + tp : b.l <= s.entry - tp) { outcome = "win"; break; }
+      }
+      const endPx = bars[s.last].c;
+      trades.push({ idx: s.idx, action: s.action, conf: s.conf, outcome, bars: held,
+        entry: s.entry, band: s.band, dirOk: s.long ? endPx > s.entry : endPx < s.entry });
+    });
+    return trades;
+  }
+
+  /* Tier 2 — intraday backtest on real OHLC bars (Twelve Data / Alpha Vantage).
+   * Same pipeline, same stop-first rule, but resolved against actual bar
+   * highs/lows instead of one close per day. */
+  async function runIntraday(pairKey, interval) {
+    const ID = root.FXLensIntraday;
+    if (!ID) throw new Error("Intraday data module not loaded");
+    const bars = await ID.fetchOHLC(pairKey, interval);
+    const cfg = ID.INTERVALS[interval];
+    const closes = bars.map(b => b.c);
+    const sigs = collectSignals(closes, { tf: cfg.tf, hold: cfg.hold });
+    const prof = A.tfProfile(cfg.tf);
+    const maxR = prof.tp1 / prof.stop;
+    const trades = resolveAtOHLC(sigs, bars, maxR);
+    const overall = summarize(trades);
+    const ok = trades.filter(t => t.dirOk).length;
+    return {
+      pair: pairKey, interval, tf: cfg.tf, bars: bars.length,
+      trades, overall, rr: maxR, breakeven: 1 / (1 + maxR),
+      bands: confidenceBands(trades),
+      directional: { ok, total: trades.length, rate: trades.length ? ok / trades.length : null },
+      calibration: calibrationFromTrades(trades),
+      provider: ID.getProvider(),
+      note: `Real ${interval} OHLC bars via ${ID.getProvider() === "twelvedata" ? "Twelve Data" : "Alpha Vantage"} — stop and target resolved against actual bar highs/lows (stop first within a bar, conservative). ${bars.length} bars replayed.`
+    };
+  }
+
   /* Pure max favorable excursion (in R multiples) over the hold window,
    * ignoring the stop — used only to calibrate what a pair can reach. */
   function mfeOf(sig, closes) {
@@ -371,7 +418,7 @@
     };
   }
 
-  const api = { simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict };
+  const api = { simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict, resolveAtOHLC, runIntraday };
   root.FXLensBacktest = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
