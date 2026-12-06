@@ -189,3 +189,33 @@ test("pair gate: off by default — no meta.pairGate means no intervention", () 
   assert.ok(!r.error, r.error || "");
   assert.equal(r.pairGate, null);
 });
+
+/* ---------------- USD-index veto (dollar side) ---------------- */
+
+test("USD veto: BUY on a pair whose USD side fights a strong dollar trend is held", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  // chart says BUY EUR/USD (long EUR, short USD); USD index rising = strong dollar → conflict
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, { proFilters: true, usdIndex: { closes: upTrend, usdFirst: false } }));
+  assert.ok(!r.error, r.error || "");
+  assert.equal(r.action, "HOLD");
+  assert.ok(r.pro && r.pro.usd && r.pro.usd.veto, "usd veto should fire");
+  assert.ok(r.narrative.includes("DOLLAR VETO"), r.narrative.slice(-300));
+});
+
+test("USD veto: aligned dollar trend keeps the signal", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  // USD index falling = weak dollar → BUY EUR/USD agrees
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, { proFilters: true, usdIndex: { closes: downTrend, usdFirst: false } }));
+  assert.ok(!r.error, r.error || "");
+  assert.notEqual(r.action, "HOLD");
+  assert.ok(r.pro && r.pro.usd && !r.pro.usd.veto);
+  assert.ok(r.narrative.includes("DOLLAR CHECK"), r.narrative.slice(-300));
+});
+
+test("USD veto: too-short index series is ignored", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, { proFilters: true, usdIndex: { closes: upTrend.slice(0, 60), usdFirst: false } }));
+  assert.ok(!r.error, r.error || "");
+  assert.notEqual(r.action, "HOLD");
+  assert.ok(r.pro && r.pro.usd && !r.pro.usd.enabled);
+});

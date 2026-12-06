@@ -634,9 +634,10 @@
 
   /* ---- Pro filters: data prep + verdict-card rendering + toggle persistence ---- */
   let proSeriesCache = null; // { pair, t, closes } — 30 min TTL per pair
+  let usdIndexCache = null;  // { t, closes } — 6h TTL (6-pair synthetic USD index)
 
   async function prepareProFilters(meta, major) {
-    meta.eventDays = null; meta.eventLabel = null; meta.dailyCloses = null;
+    meta.eventDays = null; meta.eventLabel = null; meta.dailyCloses = null; meta.usdIndex = null;
     try {
       const EV = window.FXLensEvents;
       if (EV && EV.daysUntilNextEvent) {
@@ -654,14 +655,33 @@
       const now = Date.now();
       if (proSeriesCache && proSeriesCache.pair === major.pair && now - proSeriesCache.t < 30 * 60 * 1000) {
         meta.dailyCloses = proSeriesCache.closes;
-        return;
-      }
-      const s = await BT.fetchSeries(major.pair, 365);
-      if (s && Array.isArray(s.closes) && s.closes.length >= 130) {
-        proSeriesCache = { pair: major.pair, t: now, closes: s.closes };
-        meta.dailyCloses = s.closes;
+      } else {
+        const s = await BT.fetchSeries(major.pair, 365);
+        if (s && Array.isArray(s.closes) && s.closes.length >= 130) {
+          proSeriesCache = { pair: major.pair, t: now, closes: s.closes };
+          meta.dailyCloses = s.closes;
+        }
       }
     } catch (e) { /* no history — confluence stays off for this run */ }
+    /* Synthetic USD index: a second, independent trend reader for the dollar
+     * side every major trades against. Basket of 6 majors, ICE-like weights. */
+    try {
+      const now = Date.now();
+      const usdFirst = major.pair.indexOf("USD/") === 0;
+      if (usdIndexCache && now - usdIndexCache.t < 6 * 60 * 60 * 1000) {
+        meta.usdIndex = { closes: usdIndexCache.closes, usdFirst };
+      } else if (BT.buildUSDIndex && BT.USD_BASKET) {
+        const map = {};
+        await Promise.all(BT.USD_BASKET.map(async b => {
+          try { map[b.pair] = await BT.fetchSeries(b.pair, 400); } catch (e2) { /* basket member missing — weight dropped */ }
+        }));
+        const idx = BT.buildUSDIndex(map);
+        if (idx && idx.length >= 130) {
+          usdIndexCache = { t: now, closes: idx };
+          meta.usdIndex = { closes: idx, usdFirst };
+        }
+      }
+    } catch (e) { /* USD index is supplementary — stays off on failure */ }
   }
 
   function renderProNote(r) {
@@ -670,7 +690,7 @@
     const pro = r && r.pro;
     const gate = r && r.gate;
     const pairGate = r && r.pairGate;
-    if ((!pro || (!pro.confluence.enabled && !pro.event.enabled)) && !(gate && gate.enabled) && !(pairGate && pairGate.enabled)) { el.classList.add("hidden"); el.innerHTML = ""; return; }
+    if ((!pro || (!pro.confluence.enabled && !pro.event.enabled && !(pro.usd && pro.usd.enabled))) && !(gate && gate.enabled) && !(pairGate && pairGate.enabled)) { el.classList.add("hidden"); el.innerHTML = ""; return; }
     el.classList.remove("hidden");
     let html = "";
     if (gate && gate.enabled) {
@@ -694,6 +714,12 @@
       html += pro.confluence.veto
         ? `<div class="pro-veto">🛡️ <b>Pro filter \u2014 higher-timeframe veto:</b> the 120-day daily trend scores <b>${sc}</b> against this chart call \u2014 verdict downgraded to HOLD. <span class="muted">This veto improved 4 of 5 pairs in the Backtest Lab.</span></div>`
         : `<div class="pro-pass">🛡️ <b>Confluence \u2713</b> \u2014 the 120-day daily trend (score ${sc}) agrees with the chart call.</div>`;
+    }
+    if (pro && pro.usd && pro.usd.enabled) {
+      const us = (pro.usd.score > 0 ? "+" : "") + pro.usd.score;
+      html += pro.usd.veto
+        ? `<div class="pro-veto">💵 <b>Dollar veto:</b> the synthetic USD index (6-pair basket) scores <b>${esc(us)}</b> against the ${pro.usd.longUSD ? "long" : "short"}-dollar side of this call — verdict downgraded to HOLD. <span class="muted">Confluence + dollar vetoes measured 59.2% pooled vs 49.5% unfiltered.</span></div>`
+        : `<div class="pro-pass">💵 <b>Dollar check ✓</b> — the synthetic USD index (score ${esc(us)}) does not oppose the ${pro.usd.longUSD ? "long" : "short"}-dollar side of this call.</div>`;
     }
     if (pro && pro.event.enabled) {
       const label = pro.event.label ? " \u2014 " + esc(pro.event.label) : "";

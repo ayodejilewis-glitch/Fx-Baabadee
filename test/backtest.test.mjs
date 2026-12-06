@@ -219,3 +219,23 @@ test("pairGateVerdict: coin-flip classifier thresholds", () => {
   assert.equal(B.pairGateVerdict(null, 0), "unmeasured");
   assert.equal(B.pairGateVerdict(undefined, 500), "unmeasured");
 });
+
+test("buildUSDIndex: weighted basket, forward-fill, insufficient-data null", () => {
+  const mk = (n, f) => ({ dates: Array.from({ length: n }, (_, i) => new Date(Date.parse("2026-01-01T00:00:00Z") + i * 864e5).toISOString().slice(0, 10)), closes: Array.from({ length: n }, (_, i) => f(i)) });
+  // flat basket → flat index
+  const flat = { "EUR/USD": mk(100, () => 1.1), "USD/JPY": mk(100, () => 150), "GBP/USD": mk(100, () => 1.27), "USD/CAD": mk(100, () => 1.36), "AUD/USD": mk(100, () => 0.65), "USD/CHF": mk(100, () => 0.88) };
+  const idx = B.buildUSDIndex(flat);
+  assert.ok(Array.isArray(idx) && idx.length === 100);
+  assert.ok(Math.abs(idx[0] - idx[99]) < 1e-9, "flat basket should give a flat index");
+  // USD/JPY doubles → index rises (yen weakens, dollar strengthens)
+  const rising = Object.assign({}, flat, { "USD/JPY": mk(100, i => 150 + i) });
+  const idx2 = B.buildUSDIndex(rising);
+  assert.ok(idx2[99] > idx2[0], "stronger USD vs JPY should raise the index");
+  // gaps in one member are forward-filled, not dropped
+  const gappy = Object.assign({}, flat, { "EUR/USD": (() => { const s = mk(100, () => 1.1); delete s.dates[10]; s.dates = s.dates.filter(Boolean); s.closes = s.closes.filter((_, i) => i !== 10); return s; })() });
+  const idx3 = B.buildUSDIndex(gappy);
+  assert.ok(Array.isArray(idx3) && idx3.length >= 99, "forward-fill should keep aligned dates, got " + (idx3 && idx3.length));
+  // too few basket members → null
+  assert.equal(B.buildUSDIndex({ "EUR/USD": mk(100, () => 1.1) }), null);
+  assert.equal(B.buildUSDIndex(null), null);
+});

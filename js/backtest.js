@@ -290,6 +290,41 @@
     return "low";
   }
 
+  /* Synthetic USD index (ICE-DXY-like weights, renormalized over the 6 majors
+   * available from free daily reference rates — SEK dropped). USD strength vs
+   * each basket currency, weighted-mean'd, so a rising index = stronger dollar.
+   * seriesMap: { "EUR/USD": { dates: [...], closes: [...] }, ... } */
+  const USD_BASKET = [
+    { pair: "EUR/USD", w: 0.576, usdFirst: false },
+    { pair: "USD/JPY", w: 0.136, usdFirst: true },
+    { pair: "GBP/USD", w: 0.119, usdFirst: false },
+    { pair: "USD/CAD", w: 0.091, usdFirst: true },
+    { pair: "AUD/USD", w: 0.042, usdFirst: false },
+    { pair: "USD/CHF", w: 0.036, usdFirst: true }
+  ];
+  function buildUSDIndex(seriesMap, basket) {
+    const bk = basket || USD_BASKET;
+    const rows = bk.map(b => seriesMap ? seriesMap[b.pair] : null)
+      .filter(s => s && Array.isArray(s.dates) && Array.isArray(s.closes) && s.dates.length >= 60 && s.dates.length === s.closes.length);
+    if (rows.length < Math.ceil(bk.length * 0.75)) return null; // need most of the basket
+    const maps = rows.map(s => { const m = new Map(); s.dates.forEach((d, i) => m.set(d, s.closes[i])); return m; });
+    const dates = new Set();
+    rows.forEach(s => s.dates.forEach(d => dates.add(d)));
+    const sorted = Array.from(dates).sort();
+    const cur = bk.map(() => null);
+    const idx = [];
+    sorted.forEach(d => {
+      let sum = 0, wsum = 0;
+      bk.forEach((b, k) => {
+        const v = maps[k].get(d);
+        if (typeof v === "number") cur[k] = v;
+        if (typeof cur[k] === "number") { sum += b.w * (b.usdFirst ? cur[k] : 1 / cur[k]); wsum += b.w; }
+      });
+      if (wsum >= 0.9) idx.push(sum / wsum); // require >= 90% of basket weight
+    });
+    return idx.length >= 60 ? idx : null;
+  }
+
   /* ---- 📅 Gate history: daily snapshots of every pair x band delivery ----
    * Format: [{ date: "YYYY-MM-DD", cells: { "EUR/USD": { "70%+": [dirRate, n] } } }]
    * ascending by date. Same-day snapshots are replaced (latest measurement of
@@ -482,7 +517,7 @@
     };
   }
 
-  const api = { deliveryVerdict, pairGateVerdict, PAIR_GATE_MIN_N, upsertDailySnapshot, gateDelta, shiftDate, GATE_HISTORY_CAP, simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict, resolveAtOHLC, runIntraday };
+  const api = { deliveryVerdict, pairGateVerdict, PAIR_GATE_MIN_N, buildUSDIndex, USD_BASKET, upsertDailySnapshot, gateDelta, shiftDate, GATE_HISTORY_CAP, simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict, resolveAtOHLC, runIntraday };
   root.FXLensBacktest = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
