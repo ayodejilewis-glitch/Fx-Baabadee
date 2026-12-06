@@ -134,9 +134,13 @@
       r.timeframe ? esc(r.timeframe) : "",
       esc(r.pair) || ""
     ].filter(Boolean).join(" · ");
+    const aiBit = r.ai && r.ai.action
+      ? `<div class="sig-lv"><span>🤝 AI ensemble (vision)</span><b>${esc(r.ai.action)} ${r.ai.confidence != null ? "· " + esc(r.ai.confidence) + "%" : ""} · ${r.ai.status === "agree" ? "🤝 agreed" : r.ai.status === "dissent" ? "⚔️ dissented" : r.ai.status === "partial" ? "➖ partial" : esc(String(r.ai.status || ""))} <i class="muted">unmeasured opinion</i></b></div>`
+      : "";
     return `<div class="sig-detail-head"><span class="${actCls}"><b>${esc(r.action)}</b></span><span class="muted">${metaBits}</span></div>` +
       (levels ? `<div class="sig-levels">${levels}</div>` : "") +
       (r.structure ? `<div class="sig-lv sig-struct"><span>Market structure</span><b>${esc(String(r.structure).replace("-", " ").toUpperCase())}</b></div>` : "") +
+      aiBit +
       (r.narrative ? `<div class="sig-narrative">${esc(r.narrative)}</div>` : `<div class="muted small">Full analysis text was not stored for this older record — re-analyze to snapshot it.</div>`);
   }
 
@@ -506,6 +510,7 @@
         lastResult = r; lastMeta = meta;
         showVerdict(r, meta);
         renderDashboard();
+        maybeRunEnsemble(r, meta);
       } catch (err) {
         toast("Analysis failed: " + err.message, 5000);
       } finally {
@@ -521,6 +526,29 @@
     const dec = F.pipSize(pk.toUpperCase().replace("/", ""));
     const pips = Math.round(Math.abs(from - to) / Math.pow(10, -dec));
     return pips + " pips";
+  }
+
+  /* Tier 2b ensemble — when an AI key exists and auto-ensemble is on, every
+   * analysis gets one automatic vision read. Its AGREE/DISSENT status is shown
+   * in the AI card and stored with the signal record. Unmeasured by design:
+   * it labels consensus, it never vetoes the measured stack. */
+  let aiEnsembleRunning = false;
+  function maybeRunEnsemble(r, meta) {
+    const AV = window.FXLensAIVision;
+    if (!AV || !AV.hasKey || !AV.hasKey() || !AV.getEnsemble || !AV.getEnsemble() || !uploadedImg || aiEnsembleRunning) return;
+    const out = $("aiOpinion");
+    if (!out) return;
+    aiEnsembleRunning = true;
+    out.classList.remove("hidden");
+    out.innerHTML = `<div class="muted small">🤝 AI ensemble: the vision model is reading this chart (one API call)…</div>`;
+    AV.analyzeImage(uploadedImg.src, meta).then(v => {
+      v.status = AV.ensembleStatus(r.action, v);
+      renderAIOpinion(v, r);
+      try { J.updateSignal(Date.now(), { ai: { action: v.action, confidence: v.confidence, status: v.status.status } }); } catch (e) {}
+      try { out.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (_) {}
+    }).catch(e => {
+      out.innerHTML = `<div class="risk-note">⚠️ AI ensemble read failed: ${esc(e.message)} — the measured verdict stands unchanged.</div>`;
+    }).finally(() => { aiEnsembleRunning = false; });
   }
 
   /* Tier 2b — AI vision second opinion (key lives in localStorage only). */
@@ -559,7 +587,9 @@
       out.innerHTML = `<div class="muted small">⏳ Vision model is reading your chart…</div>`;
       try {
         const v = await AV.analyzeImage(uploadedImg.src, lastMeta);
+        v.status = AV.ensembleStatus(lastResult.action, v);
         renderAIOpinion(v, lastResult);
+        try { J.updateSignal(Date.now(), { ai: { action: v.action, confidence: v.confidence, status: v.status.status } }); } catch (e2) {}
         try { out.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (_) {}
       } catch (e) {
         out.innerHTML = `<div class="risk-note">⚠️ AI second opinion failed: ${esc(e.message)}</div>`;
@@ -567,13 +597,21 @@
         $("btnAiOpinion").disabled = false;
       }
     });
+    const ens = $("aiEnsemble");
+    if (ens) {
+      ens.checked = AV.getEnsemble();
+      ens.addEventListener("change", () => { AV.setEnsemble(ens.checked); toast(ens.checked ? "AI ensemble on — one vision call per analysis" : "AI ensemble off — manual button only", 4000); });
+    }
     refresh();
   }
 
   function renderAIOpinion(v, r) {
-    const agree = v.action === r.action;
-    const agreeTxt = agree ? "✅ AGREES with Imperium's verdict" : (r.action === "HOLD" || v.action === "HOLD" ? "⚠️ PARTIAL DISAGREEMENT with Imperium's verdict" : "❌ DISAGREES with Imperium's verdict");
-    const agreeCls = agree ? "res-win" : "res-loss";
+    const st = v.status || (window.FXLensAIVision ? window.FXLensAIVision.ensembleStatus(r.action, v) : null);
+    const agree = st ? st.status === "agree" : v.action === r.action;
+    const agreeTxt = st && st.status !== "none"
+      ? `${st.status === "agree" ? "🤝 ENSEMBLE AGREE" : st.status === "dissent" ? "⚔️ ENSEMBLE DISSENT" : "➖ ENSEMBLE PARTIAL"} — the AI read ${st.status === "agree" ? "confirms" : st.status === "dissent" ? "opposes" : "neither confirms nor opposes"} Imperium's verdict (unmeasured opinion — the measured verdict stands)`
+      : (agree ? "✅ AGREES with Imperium's verdict" : (r.action === "HOLD" || v.action === "HOLD" ? "⚠️ PARTIAL DISAGREEMENT with Imperium's verdict" : "❌ DISAGREES with Imperium's verdict"));
+    const agreeCls = st ? (st.status === "agree" ? "res-win" : st.status === "partial" ? "" : "res-loss") : (agree ? "res-win" : "res-loss");
     const lv = x => x == null ? "—" : esc(String(x));
     $("aiOpinion").innerHTML = `
       <div class="box-label">🤖 AI second opinion — independent read by ${esc(v.model)} (${esc(v.provider)})</div>

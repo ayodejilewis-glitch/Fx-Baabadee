@@ -73,10 +73,17 @@
     return log;
   }
   function signalLog() { return loadSigLog(); }
+  /* Merge a patch (e.g. the AI-ensemble status) into one stored signal. */
+  function updateSignal(ts, patch) {
+    const log = loadSigLog();
+    const rec = log.find(r => r.ts === Number(ts));
+    if (rec) { Object.assign(rec, patch); saveSigLog(log); }
+    return log;
+  }
   function removeSignal(ts) { saveSigLog(loadSigLog().filter(r => r.ts !== Number(ts))); }
   function clearSignals() { saveSigLog([]); }
 
-  const api = { load, save, addTrade, removeTrade, clear, stats, signalUsage, consumeSignal, addSignalRecord, signalLog, removeSignal, clearSignals };
+  const api = { load, save, addTrade, removeTrade, clear, stats, signalUsage, consumeSignal, addSignalRecord, signalLog, updateSignal, removeSignal, clearSignals };
   root.FXLensJournal = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

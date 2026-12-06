@@ -43,6 +43,21 @@
   function setModel(m) { const s = settings(); s.model = (m || "").trim(); save(s); }
   function hasKey() { return !!getKey(); }
 
+  /* Ensemble toggle: when on (default) AND a key is set, every analysis gets
+   * one automatic vision read whose agreement/dissent is shown and stored.
+   * Still unmeasured by design — it labels consensus, never vetoes. */
+  function getEnsemble() { return settings().ensemble !== false; }
+  function setEnsemble(on) { const s = settings(); s.ensemble = !!on; save(s); }
+
+  /* Deterministic ensemble status between the measured engine's verdict and
+   * the AI vision read. "partial" = one side says HOLD. */
+  function ensembleStatus(engineAction, ai) {
+    if (!ai || !ai.action) return { status: "none", label: "no AI read" };
+    if (ai.action === engineAction) return { status: "agree", label: "AGREE" };
+    if (ai.action === "HOLD" || engineAction === "HOLD") return { status: "partial", label: "PARTIAL DISAGREE" };
+    return { status: "dissent", label: "DISSENT" };
+  }
+
   const PROMPT = [
     "You are a senior FX chart technician giving an INDEPENDENT second opinion on this chart screenshot.",
     "Read the candles, trend structure, support/resistance and momentum directly from the image.",
@@ -121,7 +136,7 @@
     return verdict;
   }
 
-  const api = { PROVIDERS, getKey, setKey, getProvider, setProvider, getModel, setModel, hasKey, analyzeImage, parseVerdict, PROMPT };
+  const api = { PROVIDERS, getKey, setKey, getProvider, setProvider, getModel, setModel, hasKey, getEnsemble, setEnsemble, ensembleStatus, analyzeImage, parseVerdict, PROMPT };
   root.FXLensAIVision = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

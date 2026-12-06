@@ -59,3 +59,28 @@ test("aivision: analyzeImage refuses without a key", async () => {
     globalThis.localStorage = saved;
   }
 });
+
+test("aivision ensembleStatus: agree / dissent / partial / none", () => {
+  assert.deepEqual(AV.ensembleStatus("BUY", { action: "BUY", confidence: 70 }), { status: "agree", label: "AGREE" });
+  assert.deepEqual(AV.ensembleStatus("SELL", { action: "BUY", confidence: 70 }), { status: "dissent", label: "DISSENT" });
+  assert.deepEqual(AV.ensembleStatus("BUY", { action: "HOLD", confidence: 40 }), { status: "partial", label: "PARTIAL DISAGREE" });
+  assert.deepEqual(AV.ensembleStatus("HOLD", { action: "SELL", confidence: 60 }), { status: "partial", label: "PARTIAL DISAGREE" });
+  assert.deepEqual(AV.ensembleStatus("BUY", null), { status: "none", label: "no AI read" });
+  assert.deepEqual(AV.ensembleStatus("BUY", {}), { status: "none", label: "no AI read" });
+});
+
+test("aivision ensemble toggle: defaults on, round-trips, persists independently of key", () => {
+  globalThis.window = globalThis;
+  const saved = globalThis.localStorage;
+  globalThis.localStorage = { _s: {}, getItem(k) { return this._s[k] || null; }, setItem(k, v) { this._s[k] = v; } };
+  try {
+    assert.equal(AV.getEnsemble(), true, "default on");
+    AV.setEnsemble(false);
+    assert.equal(AV.getEnsemble(), false);
+    AV.setKey("k"); AV.setEnsemble(true);
+    assert.equal(AV.hasKey(), true);
+    assert.equal(AV.getEnsemble(), true);
+  } finally {
+    globalThis.localStorage = saved;
+  }
+});
