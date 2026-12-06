@@ -276,6 +276,7 @@
 
   /* ---------------- analyze ---------------- */
   let uploadedImg = null;
+  let lastResult = null, lastMeta = null;
 
   const dz = $("dropzone"), fileInput = $("chartFile");
   dz.addEventListener("click", () => fileInput.click());
@@ -384,6 +385,7 @@
           anchored: !!pl.anchored, canMap: !!pl.canMap,
           narrative: r.narrative || ""
         });
+        lastResult = r; lastMeta = meta;
         showVerdict(r, meta);
         renderDashboard();
       } catch (err) {
@@ -401,6 +403,70 @@
     const dec = F.pipSize(pk.toUpperCase().replace("/", ""));
     const pips = Math.round(Math.abs(from - to) / Math.pow(10, -dec));
     return pips + " pips";
+  }
+
+  /* Tier 2b — AI vision second opinion (key lives in localStorage only). */
+  function initAIVision() {
+    const AV = window.FXLensAIVision;
+    if (!AV || !$("btnAiOpinion")) return;
+    const prov = $("aiProvider"), modelIn = $("aiModel"), keyIn = $("aiKey"), st = $("aiStatus");
+    prov.value = AV.getProvider();
+    modelIn.placeholder = "default: " + AV.PROVIDERS[AV.getProvider()].defaultModel;
+    const refresh = () => {
+      st.innerHTML = AV.hasKey()
+        ? `✅ AI key saved (provider: <b>${esc(AV.getProvider())}</b>, model: <b>${esc(AV.getModel())}</b>) — stored only in this browser.`
+        : "No AI key set — the second-opinion button will prompt you. Everything else works without it.";
+    };
+    prov.addEventListener("change", () => { AV.setProvider(prov.value); modelIn.placeholder = "default: " + AV.PROVIDERS[prov.value].defaultModel; });
+    $("btnAiSave").addEventListener("click", () => {
+      AV.setProvider(prov.value);
+      AV.setModel(modelIn.value);
+      AV.setKey(keyIn.value);
+      keyIn.value = "";
+      refresh();
+      toast(AV.hasKey() ? "AI key saved to this browser" : "AI key was empty — nothing saved", 5000);
+    });
+    $("btnAiClear").addEventListener("click", () => { AV.setKey(""); refresh(); toast("AI key cleared from this browser", 4000); });
+    $("btnAiOpinion").addEventListener("click", async () => {
+      const out = $("aiOpinion");
+      if (!uploadedImg || !lastResult) { toast("Analyze a chart first, then ask for a second opinion.", 5000); return; }
+      if (!AV.hasKey()) {
+        out.classList.remove("hidden");
+        out.innerHTML = `<div class="risk-note">🤖 To use the AI second opinion, paste a free key (console.mistral.ai) in the box above and hit <b>Save AI key</b>. It never leaves your browser except to the provider.</div>`;
+        return;
+      }
+      $("btnAiOpinion").disabled = true;
+      out.classList.remove("hidden");
+      out.innerHTML = `<div class="muted small">⏳ Vision model is reading your chart…</div>`;
+      try {
+        const v = await AV.analyzeImage(uploadedImg.src, lastMeta);
+        renderAIOpinion(v, lastResult);
+      } catch (e) {
+        out.innerHTML = `<div class="risk-note">⚠️ AI second opinion failed: ${esc(e.message)}</div>`;
+      } finally {
+        $("btnAiOpinion").disabled = false;
+      }
+    });
+    refresh();
+  }
+
+  function renderAIOpinion(v, r) {
+    const agree = v.action === r.action;
+    const agreeTxt = agree ? "✅ AGREES with Imperium's verdict" : (r.action === "HOLD" || v.action === "HOLD" ? "⚠️ PARTIAL DISAGREEMENT with Imperium's verdict" : "❌ DISAGREES with Imperium's verdict");
+    const agreeCls = agree ? "res-win" : "res-loss";
+    const lv = x => x == null ? "—" : esc(String(x));
+    $("aiOpinion").innerHTML = `
+      <div class="box-label">🤖 AI second opinion — independent read by ${esc(v.model)} (${esc(v.provider)})</div>
+      <div class="sig-levels" style="margin:8px 0">
+        <div class="sig-lv"><span>AI action</span><b>${esc(v.action)}</b></div>
+        <div class="sig-lv"><span>AI confidence</span><b>${v.confidence}%</b></div>
+        <div class="sig-lv"><span>Agreement</span><b class="${agreeCls}">${agreeTxt}</b></div>
+      </div>
+      ${v.patterns.length ? `<div class="muted small">🗮 Patterns the model sees: ${v.patterns.map(p => esc(p)).join(" · ")}</div>` : ""}
+      ${v.summary ? `<div style="margin-top:8px" class="small">${esc(v.summary)}</div>` : ""}
+      ${(v.support != null || v.resistance != null) ? `<div class="muted small" style="margin-top:6px">Model's levels — support: ${lv(v.support)} · resistance: ${lv(v.resistance)}</div>` : ""}
+      ${v.risks.length ? `<div class="muted small" style="margin-top:6px">⚠️ Model-flagged risks: ${v.risks.map(x => esc(x)).join(" · ")}</div>` : ""}
+      <div class="muted small" style="margin-top:8px">⚖️ Honest label: this is an <b>unmeasured</b> second opinion — AI reads cannot be backtested the way Imperium's own signals can. Use it to challenge the measured verdict, not to replace it. When the two disagree, the tiebreaker is the Backtest Lab's measured history for that pair.</div>`;
   }
 
   /* Confidence calibration — live: measured directional odds per confidence
@@ -942,6 +1008,7 @@
     initChat();
     initCalendar();
     initBacktest();
+    initAIVision();
     updateTfHint();
     renderSessions();
     renderDashboard();
