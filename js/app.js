@@ -637,7 +637,7 @@
   let usdIndexCache = null;  // { t, closes } — 6h TTL (6-pair synthetic USD index)
 
   async function prepareProFilters(meta, major) {
-    meta.eventDays = null; meta.eventLabel = null; meta.dailyCloses = null; meta.usdIndex = null;
+    meta.eventDays = null; meta.eventLabel = null; meta.dailyCloses = null; meta.usdIndex = null; meta.cot = null;
     try {
       const EV = window.FXLensEvents;
       if (EV && EV.daysUntilNextEvent) {
@@ -682,6 +682,15 @@
         }
       }
     } catch (e) { /* USD index is supplementary — stays off on failure */ }
+    /* CFTC positioning: crowded-side extremes feed the crowd veto. Free weekly
+     * government data, cached 24h in localStorage; supplementary on failure. */
+    try {
+      const COT = window.FXLensCOT;
+      if (COT && COT.fetchAll) {
+        const data = await COT.fetchAll(false);
+        if (data && Object.keys(data).some(k => data[k])) meta.cot = data;
+      }
+    } catch (e) { /* COT is supplementary — stays off on failure */ }
   }
 
   function renderProNote(r) {
@@ -690,7 +699,7 @@
     const pro = r && r.pro;
     const gate = r && r.gate;
     const pairGate = r && r.pairGate;
-    if ((!pro || (!pro.confluence.enabled && !pro.event.enabled && !(pro.usd && pro.usd.enabled))) && !(gate && gate.enabled) && !(pairGate && pairGate.enabled)) { el.classList.add("hidden"); el.innerHTML = ""; return; }
+    if ((!pro || (!pro.confluence.enabled && !pro.event.enabled && !(pro.usd && pro.usd.enabled) && !(pro.cot && pro.cot.enabled))) && !(gate && gate.enabled) && !(pairGate && pairGate.enabled)) { el.classList.add("hidden"); el.innerHTML = ""; return; }
     el.classList.remove("hidden");
     let html = "";
     if (gate && gate.enabled) {
@@ -720,6 +729,12 @@
       html += pro.usd.veto
         ? `<div class="pro-veto">💵 <b>Dollar veto:</b> the synthetic USD index (6-pair basket) scores <b>${esc(us)}</b> against the ${pro.usd.longUSD ? "long" : "short"}-dollar side of this call — verdict downgraded to HOLD. <span class="muted">Confluence + dollar vetoes measured 59.2% pooled vs 49.5% unfiltered.</span></div>`
         : `<div class="pro-pass">💵 <b>Dollar check ✓</b> — the synthetic USD index (score ${esc(us)}) does not oppose the ${pro.usd.longUSD ? "long" : "short"}-dollar side of this call.</div>`;
+    }
+    if (pro && pro.cot && pro.cot.enabled) {
+      const zT = (z) => z == null ? "no data" : (z > 0 ? "+" : "") + z + "\u03c3";
+      html += pro.cot.veto
+        ? `<div class="pro-veto">\u{1F9ED} <b>Crowd veto:</b> CFTC positioning is at a 3-year extreme on the crowded side of this call (base ${esc(pro.cot.base)} ${esc(zT(pro.cot.baseZ))} / quote ${esc(pro.cot.quote)} ${esc(zT(pro.cot.quoteZ))}) \u2014 verdict downgraded to HOLD. <span class="muted">Backing a crowded extreme measured 41% directional over 20-day windows vs 59% against (n=261).</span></div>`
+        : `<div class="pro-pass">\u{1F9ED} <b>Crowd check \u2713</b> \u2014 CFTC positioning is not at a crowded extreme against this call (base ${esc(pro.cot.base)} ${esc(zT(pro.cot.baseZ))} / quote ${esc(pro.cot.quote)} ${esc(zT(pro.cot.quoteZ))}${pro.cot.asOf ? ", report " + esc(pro.cot.asOf) : ""}).</div>`;
     }
     if (pro && pro.event.enabled) {
       const label = pro.event.label ? " \u2014 " + esc(pro.event.label) : "";
@@ -1173,12 +1188,14 @@
     refresh();
   }
 
-  async function runIntradayBacktest(pair, interval) {
+  async function runIntradayBacktest(pair, interval, strategy) {
     const ID = window.FXLensIntraday;
     const cfg = ID.INTERVALS[interval];
-    $("btStatus").innerHTML = `⏳ Fetching real ${interval} OHLC bars for <b>${esc(pair)}</b> (${esc(ID.getProvider())}) and replaying the engine…`;
-    const r = await BT.runIntraday(pair, interval);
-    $("btStatus").innerHTML = `✅ Intraday backtest complete for <b>${esc(pair)}</b> · real ${interval} bars via ${esc(r.provider)} · timeframe ${esc(r.tf)}`;
+    const strat = strategy === "meanrev" ? "meanrev" : "trend";
+    const stratLabel = strat === "meanrev" ? "mean-reversion strategy" : "trend engine";
+    $("btStatus").innerHTML = `⏳ Fetching real ${interval} OHLC bars for <b>${esc(pair)}</b> (${esc(ID.getProvider())}) and replaying the ${stratLabel}…`;
+    const r = strat === "meanrev" ? await BT.runIntradayMR(pair, interval) : await BT.runIntraday(pair, interval);
+    $("btStatus").innerHTML = `✅ Intraday backtest complete for <b>${esc(pair)}</b> · ${stratLabel} · real ${interval} bars via ${esc(r.provider)} · timeframe ${esc(r.tf)}`;
     renderIntraday(r);
   }
 
@@ -1239,7 +1256,8 @@
             $("btStatus").innerHTML = `⚠️ Intraday bars need an API key — paste a free one in the <b>Data source</b> box above (stored only in this browser), or switch back to Daily.`;
             return;
           }
-          await runIntradayBacktest(pair, res);
+          const strat = $("btStrategy") ? $("btStrategy").value : "trend";
+          await runIntradayBacktest(pair, res, strat);
         }
       } catch (e) {
         $("btStatus").innerHTML = `⚠️ Backtest failed: ${esc(e.message)}`;

@@ -408,6 +408,32 @@
         pro.usd = { enabled: true, gate: GATE, score: Math.round(usdTotal), longUSD, veto: uVeto };
         if (uVeto) { action = "HOLD"; tone = "neutral"; }
       }
+      /* COT crowd veto: at positioning extremes (|z| >= 1.5 over ~3y of weekly
+       * CME futures data), backing the crowded side measured 41% directional
+       * over 20-day windows vs 59% against (n=261, 2021\u20132026, 6 currencies).
+       * Following positioning or its weekly change is a coin flip, so ONLY the
+       * extreme rule is used: a call that buys a currency the crowd is already
+       * maximally long (or sells one it is maximally short) is held. */
+      pro.cot = { enabled: false };
+      if (action !== "HOLD" && meta.cot && typeof meta.cot === "object") {
+        const raw = String(meta.pair || meta.assumedPairKey || "").toUpperCase().replace(/[^A-Z]/g, "");
+        const legs = raw.length === 6 ? [raw.slice(0, 3), raw.slice(3)] : null;
+        if (legs) {
+          const longLeg = legs[0] !== "USD" ? meta.cot[legs[0]] : null;
+          const shortLeg = legs[1] !== "USD" ? meta.cot[legs[1]] : null;
+          const buysCrowded =
+            (longLeg && longLeg.z != null && longLeg.z >= 1.5) ||      // crowd max-long base & we buy it
+            (shortLeg && shortLeg.z != null && shortLeg.z <= -1.5);    // crowd max-short quote & we sell it
+          const cVeto = !!(action !== "HOLD" && buysCrowded);
+          pro.cot = { enabled: true,
+            base: legs[0], quote: legs[1],
+            baseZ: longLeg ? (longLeg.z == null ? null : Math.round(longLeg.z * 100) / 100) : null,
+            quoteZ: shortLeg ? (shortLeg.z == null ? null : Math.round(shortLeg.z * 100) / 100) : null,
+            asOf: (longLeg && longLeg.date) || (shortLeg && shortLeg.date) || null,
+            veto: cVeto };
+          if (cVeto) { action = "HOLD"; tone = "neutral"; }
+        }
+      }
       if (meta.eventDays != null) {
         const evVeto = meta.eventDays <= 1 && action !== "HOLD";
         pro.event = { enabled: true, days: meta.eventDays, label: meta.eventLabel || null, veto: evVeto };
@@ -493,6 +519,12 @@ let conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, 
         narrative += pro.usd.veto
           ? `\n\n💵 DOLLAR VETO — the synthetic USD index (6-pair basket) scores ${fmtS(pro.usd.score)} while this call is on the ${pro.usd.longUSD ? "long" : "short"}-dollar side. Fighting a strong dollar trend this sharp has underperformed in measurement (confluence + dollar vetoes pooled: 59.2% vs 49.5% unfiltered) — verdict downgraded to HOLD.`
           : `\n\n💵 DOLLAR CHECK ✓ — the synthetic USD index (score ${fmtS(pro.usd.score)}) does not oppose the ${pro.usd.longUSD ? "long" : "short"}-dollar side of this call.`;
+      }
+      if (pro.cot && pro.cot.enabled) {
+        const zTxt = (z) => z == null ? "no data" : (z > 0 ? "+" : "") + z + "\u03c3";
+        narrative += pro.cot.veto
+          ? `\n\n\u{1F9ED} CROWD VETO \u2014 CFTC positioning is at a 3-year extreme on this call's crowded side (base ${pro.cot.base} ${zTxt(pro.cot.baseZ)} / quote ${pro.cot.quote} ${zTxt(pro.cot.quoteZ)}). Backing a crowded extreme measured 41% directional over 20-day windows vs 59% against (n=261) \u2014 verdict downgraded to HOLD.`
+          : `\n\n\u{1F9ED} CROWD CHECK \u2713 \u2014 CFTC positioning is not at a crowded extreme against this call (base ${pro.cot.base} ${zTxt(pro.cot.baseZ)} / quote ${pro.cot.quote} ${zTxt(pro.cot.quoteZ)}${pro.cot.asOf ? ", report " + pro.cot.asOf : ""}).`;
       }
       if (pro.event.enabled) {
         const lbl = pro.event.label ? ` (${pro.event.label})` : "";

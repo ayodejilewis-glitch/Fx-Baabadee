@@ -293,3 +293,57 @@ test("tuneVerdict: insufficient data shapes", () => {
   const t = { rows: [{ th: 18, window: 60, targetR: 5, isDefault: true, inS: { n: 3, expectancy: null }, outS: { n: 4, expectancy: null } }], defaultRow: null, bestOOS: null };
   assert.equal(B.tuneVerdict(t).verdict, "insufficient"); // <10 OOS trades
 });
+
+/* ---- Mean-reversion intraday strategy (collectMRSignals) ---- */
+import { createRequire } from "module";
+const req = createRequire(import.meta.url);
+
+test("collectMRSignals: fires on sine-wave extremes, session filter respects UTC hours", () => {
+  const B2 = req("../js/backtest.js");
+  const bars = [], closes = [];
+  for (let i = 0; i < 400; i++) {
+    // mostly flat with a sharp stretch every 60 bars (classic reversion setup)
+    const spike = i % 60 === 30 ? -0.004 : 0;
+    const c = 1.08 + 0.0001 * Math.sin(i) + spike;
+    closes.push(c);
+    bars.push({ t: Date.UTC(2026, 10, 3) + i * 3600e3, o: c, h: c, l: c, c });
+  }
+  const sigs = B2.collectMRSignals(closes, bars, { session: true, vetoDrift: false });
+  assert.ok(sigs.length > 0, "signals should fire on a sine wave");
+  for (const s of sigs) {
+    const h = new Date(bars[s.idx].t).getUTCHours();
+    assert.ok(h >= 7 && h < 20, "signal hour " + h + " outside London/NY session");
+    assert.ok(["BUY", "SELL"].includes(s.action));
+    assert.ok(s.stopDist > 0);
+  }
+  // without the session filter, more (or equal) signals should fire
+  const all = B2.collectMRSignals(closes, bars, { session: false, vetoDrift: false });
+  assert.ok(all.length >= sigs.length);
+});
+
+test("collectMRSignals: drift veto suppresses fades against a strong multi-day trend", () => {
+  const B2 = req("../js/backtest.js");
+  const bars = [], closes = [];
+  // strong steady downtrend with a small sine wiggle -> extremes exist but veto must suppress them
+  for (let i = 0; i < 400; i++) {
+    const c = 1.20 - i * 0.00008 + 0.0006 * Math.sin(2 * Math.PI * i / 48);
+    closes.push(c);
+    bars.push({ t: Date.UTC(2026, 10, 3) + i * 3600e3, o: c, h: c, l: c, c });
+  }
+  const noVeto = B2.collectMRSignals(closes, bars, { session: false, vetoDrift: false });
+  const veto = B2.collectMRSignals(closes, bars, { session: false, vetoDrift: true });
+  assert.ok(noVeto.length > 0, "baseline should produce signals");
+  const longs = veto.filter(s => s.action === "BUY").length;
+  // in a persistent downtrend every surviving signal that is long faded the drift -> suppressed
+  const noVetoLongs = noVeto.filter(s => s.action === "BUY").length;
+  assert.ok(veto.length < noVeto.length || longs === 0, "veto should suppress knife-catching");
+  assert.ok(longs <= noVetoLongs);
+  // falling-knife check: long signals in a downtrend must be zero
+  assert.equal(longs, 0);
+});
+
+test("collectMRSignals: mismatched inputs return empty without crashing", () => {
+  const B2 = req("../js/backtest.js");
+  assert.deepEqual(B2.collectMRSignals(null, null), []);
+  assert.deepEqual(B2.collectMRSignals([1, 2, 3], []), []);
+});

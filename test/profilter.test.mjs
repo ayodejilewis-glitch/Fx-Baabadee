@@ -33,6 +33,22 @@ function paintUptrend(data, w, h) {
   }
 }
 
+function paintDowntrend(data, w, h) {
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    data[i] = BG[0]; data[i + 1] = BG[1]; data[i + 2] = BG[2]; data[i + 3] = 255;
+  }
+  for (let x = 6; x < w - 6; x++) {
+    const yc = Math.round(20 + (x / w) * (h * 0.7));
+    for (let dy = -2; dy <= 2; dy++) {
+      const y = yc + dy;
+      if (y < 0 || y >= h) continue;
+      const i = (y * w + x) * 4;
+      data[i] = 20; data[i + 1] = 120; data[i + 2] = 255; data[i + 3] = 255;
+    }
+  }
+}
+
 const BASE_META = { pair: "EURUSD", timeframe: "H1", rangeHigh: 1.1, rangeLow: 1.0, currentPrice: 1.085 };
 const downTrend = Array.from({ length: 160 }, (_, i) => 1.5 - i * 0.002); // 160 daily closes, falling
 const upTrend = Array.from({ length: 160 }, (_, i) => 1.0 + i * 0.002);   // 160 daily closes, rising
@@ -227,4 +243,51 @@ test("USD veto: too-short index series is ignored", () => {
   assert.ok(!r.error, r.error || "");
   assert.notEqual(r.action, "HOLD");
   assert.ok(r.pro && r.pro.usd && !r.pro.usd.enabled);
+});
+
+/* ---- COT crowd veto ---- */
+test("COT crowd veto: BUY into a max-long crowded base currency is held", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, {
+    proFilters: true, cot: { EUR: { z: 2.1, net: 120000, date: "2026-12-01" }, USD: null }
+  }));
+  assert.ok(!r.error, r.error || "");
+  assert.equal(r.action, "HOLD");
+  assert.ok(r.pro && r.pro.cot && r.pro.cot.enabled && r.pro.cot.veto, "cot veto should fire");
+  assert.ok(r.narrative.includes("CROWD VETO"), r.narrative.slice(-300));
+});
+
+test("COT crowd veto: uncrowded positioning keeps the signal", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, {
+    proFilters: true, cot: { EUR: { z: 0.4, net: 20000, date: "2026-12-01" }, USD: null }
+  }));
+  assert.ok(!r.error, r.error || "");
+  assert.notEqual(r.action, "HOLD");
+  assert.ok(r.pro && r.pro.cot && !r.pro.cot.veto);
+  assert.ok(r.narrative.includes("CROWD CHECK"), r.narrative.slice(-300));
+});
+
+test("COT crowd veto: selling a max-short crowded quote currency is held", () => {
+  // USD/JPY SELL = short JPY (quote); crowd max-short JPY -> with the crowd -> veto
+  const img = makeCanvasStub(300, 200, paintDowntrend);
+  const meta = Object.assign({}, BASE_META, { pair: "USDJPY", timeframe: "H1", rangeHigh: 1.1, rangeLow: 1.0, currentPrice: 1.085 });
+  const r = A.analyzeChart(img, Object.assign({}, meta, {
+    proFilters: true, cot: { JPY: { z: -1.8, net: -90000, date: "2026-12-01" }, USD: null }
+  }));
+  assert.ok(!r.error, r.error || "");
+  assert.equal(r.action, "HOLD");
+  assert.ok(r.pro && r.pro.cot && r.pro.cot.veto);
+});
+
+test("COT crowd veto: pair with no mapped COT legs passes through", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  const meta = Object.assign({}, BASE_META, { pair: "NZDUSD", timeframe: "H1", rangeHigh: 1.1, rangeLow: 1.0, currentPrice: 1.085 });
+  const r = A.analyzeChart(img, Object.assign({}, meta, {
+    proFilters: true, cot: { EUR: { z: 2.0, net: 100000, date: "2026-12-01" } }
+  }));
+  assert.ok(!r.error, r.error || "");
+  assert.notEqual(r.action, "HOLD");
+  assert.ok(r.pro && r.pro.cot && r.pro.cot.enabled);
+  assert.equal(r.pro.cot.veto, false);
 });

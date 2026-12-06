@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.frankfurter.dev https://api.frankfurter.app https://open.er-api.com https://nfs.faireconomy.media https://api.coingecko.com https://api.twelvedata.com https://www.alphavantage.co https://api.mistral.ai https://api.openai.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.frankfurter.dev https://api.frankfurter.app https://open.er-api.com https://nfs.faireconomy.media https://api.coingecko.com https://api.twelvedata.com https://www.alphavantage.co https://api.mistral.ai https://api.openai.com https://publicreporting.cftc.gov; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <title>Imperium-FX — AI Forex Chart Analysis & Live Signals</title>
 <meta name="description" content="Upload a forex chart and get AI-powered BUY/SELL/HOLD recommendations with confidence levels, live rates, trading tools and an interactive assistant.">
@@ -306,6 +306,7 @@
         <div class="form-grid" style="margin-bottom:12px">
           <label>Pair<select id="btPair"></select></label>
           <label>History / resolution<select id="btRes"><option value="daily-90" selected>Daily · 90 days</option><option value="daily-180">Daily · 180 days</option><option value="daily-365">Daily · 1 year</option><option value="1h">1-hour bars · ~2 weeks (needs key)</option><option value="15m">15-minute bars · ~4 days (needs key)</option></select></label>
+          <label>Strategy (intraday)<select id="btStrategy"><option value="trend" selected>Trend engine (original)</option><option value="meanrev">Mean-reversion (measured OOS)</option></select></label>
           <label>&nbsp;<button class="btn btn-primary" id="btnBacktest">🧮 Run backtest</button> <button class="btn" id="btnTune" style="margin-left:6px">🎯 Tune settings</button></label>
         </div>
         <details class="risk-note" id="dataSourceBox" style="margin-bottom:12px">
@@ -353,7 +354,7 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="js/analyzer.js?v=41"></script>
+<script src="js/analyzer.js?v=42"></script>
 <script src="js/feeds.js?v=26"></script>
 <script src="js/tools.js?v=26"></script>
 <script src="js/journal.js?v=26"></script>
@@ -362,8 +363,9 @@
 <script src="js/vision.js?v=26"></script>
 <script src="js/events.js?v=29"></script>
 <script src="js/intraday.js?v=40"></script>
-<script src="js/backtest.js?v=41"></script>
+<script src="js/cot.js?v=42"></script>
+<script src="js/backtest.js?v=42"></script>
 <script src="js/aivision.js?v=32"></script>
-<script src="js/app.js?v=41"></script>
+<script src="js/app.js?v=42"></script>
 </body>
 </html>
