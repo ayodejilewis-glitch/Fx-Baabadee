@@ -192,6 +192,15 @@ test("pair gate: off by default — no meta.pairGate means no intervention", () 
 
 /* ---------------- USD-index veto (dollar side) ---------------- */
 
+test("decideSignal: custom threshold parameter", () => {
+  assert.equal(A.decideSignal(14).action, "HOLD");   // default ±18
+  assert.equal(A.decideSignal(14, 12).action, "BUY"); // lowered threshold admits it
+  assert.equal(A.decideSignal(-25, 30).action, "HOLD"); // raised threshold rejects it
+  assert.equal(A.decideSignal(-30, 30).action, "SELL");
+  assert.equal(A.decideSignal(-25, 12).action, "SELL");
+  assert.equal(A.decideSignal(0, 12).action, "HOLD");
+});
+
 test("USD veto: BUY on a pair whose USD side fights a strong dollar trend is held", () => {
   const img = makeCanvasStub(300, 200, paintUptrend);
   // chart says BUY EUR/USD (long EUR, short USD); USD index rising = strong dollar → conflict

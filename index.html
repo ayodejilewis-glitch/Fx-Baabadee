@@ -306,7 +306,7 @@
         <div class="form-grid" style="margin-bottom:12px">
           <label>Pair<select id="btPair"></select></label>
           <label>History / resolution<select id="btRes"><option value="daily-90" selected>Daily · 90 days</option><option value="daily-180">Daily · 180 days</option><option value="daily-365">Daily · 1 year</option><option value="1h">1-hour bars · ~2 weeks (needs key)</option><option value="15m">15-minute bars · ~4 days (needs key)</option></select></label>
-          <label>&nbsp;<button class="btn btn-primary" id="btnBacktest">🧮 Run backtest</button></label>
+          <label>&nbsp;<button class="btn btn-primary" id="btnBacktest">🧮 Run backtest</button> <button class="btn" id="btnTune" style="margin-left:6px">🎯 Tune settings</button></label>
         </div>
         <details class="risk-note" id="dataSourceBox" style="margin-bottom:12px">
           <summary>📡 Data source — optional intraday bars (Twelve Data / Alpha Vantage) — click to configure</summary>
@@ -320,6 +320,7 @@
         </details>
         <div id="btStatus" class="muted small">Pick a pair and run the backtest — results below are measured, not promised.</div>
         <div id="btResults"></div>
+        <div id="btTuneResults"></div>
         <div class="risk-note">⚖️ Honest limits: in Daily mode reference rates give one close per business day, so intraday moves are approximated (pick a bar resolution with an API key for true OHLC); consecutive-day signals overlap; within each bar the stop is checked before the target (conservative). Past performance does not guarantee future results.</div>
       </div>
     </section>
@@ -352,7 +353,7 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="js/analyzer.js?v=39"></script>
+<script src="js/analyzer.js?v=41"></script>
 <script src="js/feeds.js?v=26"></script>
 <script src="js/tools.js?v=26"></script>
 <script src="js/journal.js?v=26"></script>
@@ -361,8 +362,8 @@
 <script src="js/vision.js?v=26"></script>
 <script src="js/events.js?v=29"></script>
 <script src="js/intraday.js?v=40"></script>
-<script src="js/backtest.js?v=39"></script>
+<script src="js/backtest.js?v=41"></script>
 <script src="js/aivision.js?v=32"></script>
-<script src="js/app.js?v=39"></script>
+<script src="js/app.js?v=41"></script>
 </body>
 </html>

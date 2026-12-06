@@ -63,7 +63,7 @@
       const pts = closes.slice(i - window, i + 1);
       const ind = A.computeIndicators(pts);
       const sig = A.scoreSignal(ind);
-      let action = A.decideSignal(sig.total).action;
+      let action = A.decideSignal(sig.total, opts.threshold).action;
       const halfPts = pts.slice(-Math.max(12, Math.round(pts.length * 0.5)));
       const halfTotal = A.scoreSignal(A.computeIndicators(halfPts)).total;
       if (action !== "HOLD" && Math.abs(halfTotal) >= 8 && Math.sign(halfTotal) !== Math.sign(sig.total)) action = "HOLD";
@@ -158,6 +158,61 @@
       provider: ID.getProvider(),
       note: `Real ${interval} OHLC bars via ${ID.getProvider() === "twelvedata" ? "Twelve Data" : "Alpha Vantage"} — stop and target resolved against actual bar highs/lows (stop first within a bar, conservative). ${bars.length} bars replayed.`
     };
+  }
+
+  /* Per-timeframe tuning: walk-forward grid search over decision threshold,
+   * indicator window and target R on real OHLC bars. Each config is resolved
+   * over the FULL series (so every config sees identical conditions), then
+   * scored separately on the in-sample (first 70%) and out-of-sample (last
+   * 30%) trade sets. The out-of-sample column is the only one that matters —
+   * a config that only wins in-sample is overfit, not better. */
+  function tuneOHLC(bars, opts = {}) {
+    if (!Array.isArray(bars) || bars.length < 150) return null;
+    const closes = bars.map(b => b.c);
+    const cfg = opts.interval && root.FXLensIntraday ? root.FXLensIntraday.INTERVALS[opts.interval] : null;
+    const tf = cfg ? cfg.tf : "1h";
+    const hold = cfg ? cfg.hold : 24;
+    const prof = A.tfProfile(tf);
+    const defaultR = prof.tp1 / prof.stop;
+    const THS = opts.thresholds || [12, 18, 25, 30];
+    const WINS = opts.windows || [40, 60, 80, 120];
+    const RS = opts.targetRs || [defaultR];
+    const splitIdx = Math.floor(bars.length * (opts.split || 0.7));
+    const metrics = trades => {
+      const s = summarize(trades);
+      const ok = trades.filter(t => t.dirOk).length;
+      return { n: trades.length, decided: s.decided, hitRate: s.hitRate, dirRate: trades.length ? ok / trades.length : null,
+        expectancy: trades.length ? expectancy(s, s.hitRate != null ? s.hitRate : 0) : null };
+    };
+    const rows = [];
+    THS.forEach(th => WINS.forEach(win => RS.forEach(targetR => {
+      const sigs = collectSignals(closes, { tf, hold, window: win, threshold: th });
+      const trades = resolveAtOHLC(sigs, bars, targetR);
+      const inS = metrics(trades.filter(t => t.idx < splitIdx));
+      const outS = metrics(trades.filter(t => t.idx >= splitIdx));
+      rows.push({ th, window: win, targetR, inS, outS, isDefault: th === 18 && win === WINDOW && targetR === defaultR });
+    })));
+    const withOOS = rows.filter(r => r.outS.n >= 10);
+    let bestOOS = null;
+    withOOS.forEach(r => { if (!bestOOS || (r.outS.expectancy || -9) > (bestOOS.outS.expectancy || -9)) bestOOS = r; });
+    const def = rows.find(r => r.isDefault) || null;
+    return { bars: bars.length, splitIdx, tf, hold, defaultR, breakeven: 1 / (1 + defaultR), rows, defaultRow: def, bestOOS };
+  }
+
+  /* Verdict for a tuning run. Measured on real 1h data (5 majors, ~1 month
+   * walk-forward): every configuration lands below breakeven OOS — the honest
+   * verdict is "no edge", not a tuning recommendation. The classifier below
+   * says so explicitly instead of recommending an overfit config. */
+  function tuneVerdict(t) {
+    if (!t || !Array.isArray(t.rows) || !t.rows.length) return { verdict: "insufficient", label: "not enough bars to tune (need \u2265150)" };
+    const oos = t.rows.filter(r => r.outS.n >= 10);
+    if (!oos.length) return { verdict: "insufficient", label: "too few out-of-sample trades to judge" };
+    const ED = 0.05;
+    const bestExp = Math.max.apply(null, oos.map(r => r.outS.expectancy == null ? -9 : r.outS.expectancy));
+    const defExp = t.defaultRow && t.defaultRow.outS.expectancy;
+    if (bestExp < ED) return { verdict: "no-edge", label: "NO measured edge at any configuration out-of-sample \u2014 the engine's signals carry no information on this timeframe. Parameter tuning cannot fix this; treat the timeframe as diagnostic only until a different intraday signal is built." };
+    if (defExp != null && bestExp - defExp >= 0.1) return { verdict: "tuned", label: `a tuned configuration (\u00b1${t.bestOOS.th}, window ${t.bestOOS.window}) beats the default out-of-sample by \u22650.10R \u2014 candidate for adoption after re-running on fresh data` };
+    return { verdict: "keep-default", label: "tuning does not meaningfully beat the default out-of-sample \u2014 keep the current settings" };
   }
 
   /* Pure max favorable excursion (in R multiples) over the hold window,
@@ -517,7 +572,7 @@
     };
   }
 
-  const api = { deliveryVerdict, pairGateVerdict, PAIR_GATE_MIN_N, buildUSDIndex, USD_BASKET, upsertDailySnapshot, gateDelta, shiftDate, GATE_HISTORY_CAP, simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict, resolveAtOHLC, runIntraday };
+  const api = { deliveryVerdict, pairGateVerdict, PAIR_GATE_MIN_N, buildUSDIndex, USD_BASKET, upsertDailySnapshot, gateDelta, shiftDate, GATE_HISTORY_CAP, simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict, resolveAtOHLC, runIntraday, tuneOHLC, tuneVerdict };
   root.FXLensBacktest = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

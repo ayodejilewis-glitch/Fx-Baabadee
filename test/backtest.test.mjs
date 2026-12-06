@@ -239,3 +239,57 @@ test("buildUSDIndex: weighted basket, forward-fill, insufficient-data null", () 
   assert.equal(B.buildUSDIndex({ "EUR/USD": mk(100, () => 1.1) }), null);
   assert.equal(B.buildUSDIndex(null), null);
 });
+
+test("tuneOHLC: walk-forward grid on synthetic trending bars", () => {
+  // 400 bars of a steady intraday uptrend with noise → configs should resolve trades
+  const bars = Array.from({ length: 400 }, (_, i) => {
+    const c = 1.05 + i * 0.0004 + Math.sin(i / 7) * 0.0008;
+    return { t: i, o: c - 0.0004, h: c + 0.0009, l: c - 0.0009, c };
+  });
+  const t = B.tuneOHLC(bars, { interval: "1h" });
+  assert.ok(t, "tuner should run");
+  assert.equal(t.rows.length, 16); // 4 thresholds × 4 windows × default targetR
+  assert.ok(t.defaultRow && t.defaultRow.isDefault);
+  assert.ok(t.bestOOS, "best OOS config should exist");
+  t.rows.forEach(r => {
+    assert.ok(r.inS && r.outS && typeof r.outS.n === "number");
+    assert.ok(r.outS.n > 0, "out-of-sample should have trades on a trending series");
+  });
+  const v = B.tuneVerdict(t);
+  assert.ok(["no-edge", "tuned", "keep-default", "insufficient"].includes(v.verdict), v.label);
+});
+
+test("tuneVerdict: no-edge when every config lands below breakeven OOS", () => {
+  const t = {
+    rows: [
+      { th: 18, window: 60, targetR: 5, isDefault: true, inS: { n: 50, expectancy: -0.6 }, outS: { n: 20, expectancy: -0.7 } },
+      { th: 30, window: 40, targetR: 5, isDefault: false, inS: { n: 45, expectancy: -0.55 }, outS: { n: 18, expectancy: -0.3 } }
+    ],
+    defaultRow: null, bestOOS: null
+  };
+  t.defaultRow = t.rows[0]; t.bestOOS = t.rows[1];
+  const v = B.tuneVerdict(t);
+  assert.equal(v.verdict, "no-edge");
+  assert.ok(v.label.includes("NO measured edge"));
+});
+
+test("tuneVerdict: tuned when a config beats default OOS by >=0.10R and is positive", () => {
+  const t = {
+    rows: [
+      { th: 18, window: 60, targetR: 5, isDefault: true, inS: { n: 50, expectancy: 0.02 }, outS: { n: 20, expectancy: 0.01 } },
+      { th: 25, window: 80, targetR: 5, isDefault: false, inS: { n: 48, expectancy: 0.2 }, outS: { n: 18, expectancy: 0.25 } }
+    ],
+    defaultRow: null, bestOOS: null
+  };
+  t.defaultRow = t.rows[0]; t.bestOOS = t.rows[1];
+  const v = B.tuneVerdict(t);
+  assert.equal(v.verdict, "tuned");
+  assert.ok(v.label.includes("\u00b125"));
+});
+
+test("tuneVerdict: insufficient data shapes", () => {
+  assert.equal(B.tuneVerdict(null).verdict, "insufficient");
+  assert.equal(B.tuneVerdict({ rows: [] }).verdict, "insufficient");
+  const t = { rows: [{ th: 18, window: 60, targetR: 5, isDefault: true, inS: { n: 3, expectancy: null }, outS: { n: 4, expectancy: null } }], defaultRow: null, bestOOS: null };
+  assert.equal(B.tuneVerdict(t).verdict, "insufficient"); // <10 OOS trades
+});

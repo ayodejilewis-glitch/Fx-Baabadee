@@ -259,9 +259,10 @@
     return { total: Math.round(total * 10) / 10, parts };
   }
 
-  function decideSignal(score) {
-    if (score >= 18) return { action: "BUY", tone: "bullish" };
-    if (score <= -18) return { action: "SELL", tone: "bearish" };
+  function decideSignal(score, th) {
+    const t = th != null ? th : 18; // default tuned on daily data; tunable per timeframe
+    if (score >= t) return { action: "BUY", tone: "bullish" };
+    if (score <= -t) return { action: "SELL", tone: "bearish" };
     return { action: "HOLD", tone: "neutral" };
   }
 

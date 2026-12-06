@@ -1248,6 +1248,55 @@
         $("btnBacktest").textContent = "🧪 Run backtest";
       }
     });
+    /* Walk-forward tuning: grid-search threshold × window × target on real OHLC bars. */
+    const tuneBtn = $("btnTune");
+    if (tuneBtn) tuneBtn.addEventListener("click", async () => {
+      const pair = sel.value, res = ($("btRes") ? $("btRes").value : "daily-90");
+      const out = $("btTuneResults");
+      if (!res.startsWith("daily-")) {
+        if (!window.FXLensIntraday || !window.FXLensIntraday.hasKey()) {
+          const ds = $("dataSourceBox"); if (ds) ds.open = true;
+          out.innerHTML = `<div class="muted small">⚠️ Tuning intraday settings needs an API key — add one in the Data source box above.</div>`;
+          return;
+        }
+        tuneBtn.disabled = true;
+        tuneBtn.textContent = "⏳ Tuning…";
+        out.innerHTML = `<div class="muted small">⏳ Fetching bars and walking the grid forward…</div>`;
+        try {
+          const ID = window.FXLensIntraday;
+          const bars = await ID.fetchOHLC(pair, res);
+          const t = BT.tuneOHLC(bars, { interval: res });
+          renderTune(t, pair, res);
+        } catch (e) {
+          out.innerHTML = `<div class="muted small">⚠️ Tuning failed: ${esc(e.message)}</div>`;
+        } finally {
+          tuneBtn.disabled = false;
+          tuneBtn.textContent = "🎯 Tune settings";
+        }
+      } else {
+        out.innerHTML = `<div class="muted small">Pick an intraday resolution (1h / 15m) to tune — daily settings are already measured over a full year.</div>`;
+      }
+    });
+  }
+
+  function renderTune(t, pair, interval) {
+    const out = $("btTuneResults");
+    if (!out) return;
+    if (!t) { out.innerHTML = `<div class="muted small">Not enough bars to tune (need ≥150; got ${t === null ? "too few" : "—"}).</div>`; return; }
+    const pct = v => v == null ? "—" : (v * 100).toFixed(1) + "%";
+    const r2 = v => v == null ? "—" : (v >= 0 ? "+" : "") + v.toFixed(2) + "R";
+    const v = BT.tuneVerdict(t);
+    const rows = t.rows.slice().sort((a, b) => ((b.outS.expectancy || -9) - (a.outS.expectancy || -9)));
+    let html = `<div class="box-label" style="margin:12px 0 6px">Walk-forward tuning — ${esc(pair)} · ${esc(interval)} · ${t.bars} bars · split ${t.splitIdx}/${t.bars} (train 70% / validate 30%)</div>
+      <div class="table-wrap"><table class="table"><thead><tr><th>Threshold</th><th>Window</th><th>Target R</th><th>In-sample exp</th><th>OOS trades</th><th>OOS hit</th><th>OOS expectancy</th></tr></thead><tbody>` +
+      rows.map(r => {
+        const mark = r.isDefault ? " <span class=\"muted small\">(default)</span>" : (t.bestOOS && r === t.bestOOS ? " ⭐" : "");
+        const oosCls = r.outS.expectancy != null && r.outS.expectancy >= 0 ? "res-win" : "res-loss";
+        return `<tr${r.isDefault ? " style=\"font-weight:700\"" : ""}><td>±${r.th}</td><td>${r.window}</td><td>${r.targetR.toFixed(1)}</td><td>${r2(r.inS.expectancy)}</td><td>${r.outS.n}</td><td>${pct(r.outS.hitRate)}</td><td class="${oosCls}">${r2(r.outS.expectancy)}${mark}</td></tr>`;
+      }).join("") + `</tbody></table></div>`;
+    const vCls = v.verdict === "tuned" ? "res-win" : v.verdict === "no-edge" ? "res-loss" : "";
+    html += `<div class="risk-note" style="margin-top:8px"><b class="${vCls}">${v.verdict === "tuned" ? "✅" : v.verdict === "no-edge" ? "🛑" : "➖"} ${v.verdict.toUpperCase()}:</b> ${esc(v.label)} Out-of-sample (OOS) is the only column that matters — in-sample wins on 400 bars are usually overfit. Configs with &lt;10 OOS trades are excluded from the verdict. ⭐ marks the best OOS config.</div>`;
+    out.innerHTML = html;
   }
 
   function initCalendar() {
