@@ -207,3 +207,15 @@ test("gate history: delta vs lookback snapshot", () => {
   assert.equal(B.gateDelta(h, "2026-12-06", "EUR/USD", "60–69%", 7), null); // band missing
   assert.equal(B.gateDelta([mk("2026-12-06", null)], "2026-12-06", "EUR/USD", "70%+", 7), null); // unmeasured rate
 });
+
+test("pairGateVerdict: coin-flip classifier thresholds", () => {
+  assert.equal(B.pairGateVerdict(0.5, 20), "pass");
+  assert.equal(B.pairGateVerdict(0.642, 137), "pass");
+  assert.equal(B.pairGateVerdict(0.49, 100), "close");
+  assert.equal(B.pairGateVerdict(0.45, 100), "close");
+  assert.equal(B.pairGateVerdict(0.449, 100), "low");
+  assert.equal(B.pairGateVerdict(0.265, 136), "low");
+  assert.equal(B.pairGateVerdict(0.9, 19), "unmeasured");  // n < 20
+  assert.equal(B.pairGateVerdict(null, 0), "unmeasured");
+  assert.equal(B.pairGateVerdict(undefined, 500), "unmeasured");
+});

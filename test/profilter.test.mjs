@@ -144,3 +144,48 @@ test("delivery gate: already-HOLD verdicts are untouched by the gate", () => {
   assert.equal(r.action, "HOLD");
   assert.equal(r.gate, null); // gate never ran — verdict was already HOLD from the confluence veto
 });
+
+/* ---------------- pair gate (50% pooled minimum) ---------------- */
+
+test("pair gate: pair below 50% measured accuracy is held to HOLD", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, { pairGate: { dirRate: 0.265, n: 136, min: 0.5, minN: 20 } }));
+  assert.ok(!r.error, r.error || "");
+  assert.equal(r.action, "HOLD");
+  assert.equal(r.pairGate.pass, false);
+  assert.ok(r.confidence <= 60, "HOLD confidence should sit in the 30-60 band, got " + r.confidence);
+  assert.ok(r.narrative.includes("worse than a coin flip"), r.narrative.slice(-300));
+});
+
+test("pair gate: pair above 50% measured accuracy keeps the signal", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, { pairGate: { dirRate: 0.642, n: 137, min: 0.5, minN: 20 } }));
+  assert.ok(!r.error, r.error || "");
+  assert.notEqual(r.action, "HOLD");
+  assert.equal(r.pairGate.pass, true);
+  assert.ok(r.narrative.includes("cleared for trading"), r.narrative.slice(-300));
+});
+
+test("pair gate: unmeasured pair passes through with a warning", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, { pairGate: { dirRate: null, n: 0, min: 0.5, minN: 20 } }));
+  assert.ok(!r.error, r.error || "");
+  assert.notEqual(r.action, "HOLD");
+  assert.equal(r.pairGate.unmeasured, true);
+  assert.ok(r.narrative.includes("unmeasured"), r.narrative.slice(-300));
+});
+
+test("pair gate: small-sample pair (n<20) is treated as unmeasured", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, { pairGate: { dirRate: 0.9, n: 12, min: 0.5, minN: 20 } }));
+  assert.ok(!r.error, r.error || "");
+  assert.notEqual(r.action, "HOLD");
+  assert.equal(r.pairGate.unmeasured, true);
+});
+
+test("pair gate: off by default — no meta.pairGate means no intervention", () => {
+  const img = makeCanvasStub(300, 200, paintUptrend);
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, {}));
+  assert.ok(!r.error, r.error || "");
+  assert.equal(r.pairGate, null);
+});

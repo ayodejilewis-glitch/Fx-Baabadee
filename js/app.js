@@ -209,10 +209,18 @@
         });
       }
       const passTrendTxt = pastPass != null ? ` · bands passing ${LOOKBACK}d ago: <b>${pastPass}</b> → now: <b>${passCount}</b>` : "";
+      /* pair-gate summary: which pairs clear the 50% coin-flip minimum overall */
+      let pairPass = 0, weakest = null;
+      rows.forEach(r => {
+        const v = BT.pairGateVerdict ? BT.pairGateVerdict(r.cal ? r.cal.overall : null, r.cal ? r.cal.total : 0) : "unmeasured";
+        if (v === "pass") pairPass++;
+        if (v === "low" && r.cal && r.cal.overall != null && (!weakest || r.cal.overall < weakest.rate)) weakest = { pair: r.pair, rate: r.cal.overall };
+      });
+      const pairTxt = ` · <b>Pair gate:</b> <b>${pairPass}</b> of ${rows.length} pairs clear the 50% coin-flip minimum${weakest ? ` · weakest: ${esc(weakest.pair)} at <b>${Math.round(weakest.rate * 100)}%</b> (held by the pair gate)` : ""}`;
       trendUps.sort((a, b) => b.pts - a.pts);
       const trendTxt = trendUps.length ? `<div class="risk-note" style="margin-top:6px">📈 <b>Trending toward the gate (${LOOKBACK}d):</b> ${trendUps.slice(0, 4).map(t => `${esc(t.pair)} ${esc(t.band)} ▲+${t.pts.toFixed(1)} pts`).join(" · ")}${trendUps.length > 4 ? ` · +${trendUps.length - 4} more` : ""}</div>` : "";
       el.innerHTML = `<div class="table-wrap"><table class="table gate-table"><thead><tr><th>Pair</th><th>50–59%</th><th>60–69%</th><th>70%+</th></tr></thead><tbody>${body}</tbody></table></div>` +
-        `<div class="muted small" style="margin-top:6px">Each cell: measured directional accuracy (price on the signaled side 10 days later) over ~1 year of that pair's history. <b class="gate-pass-txt">Green ≥90%</b> passes the 90% delivery gate · amber 75–89% · red &lt;75% · grey = unmeasured (fewer than 8 signals on this window). <b>${passCount} of ${rows.length * 3}</b> band-pairs pass right now${passCount ? "" : " — with the gate on, signals resume automatically when a band crosses 90%"}.</div>` +
+        `<div class="muted small" style="margin-top:6px">Each cell: measured directional accuracy (price on the signaled side 10 days later) over ~1 year of that pair's history. <b class="gate-pass-txt">Green ≥90%</b> passes the 90% delivery gate · amber 75–89% · red &lt;75% · grey = unmeasured (fewer than 8 signals on this window). <b>${passCount} of ${rows.length * 3}</b> band-pairs pass right now${passCount ? "" : " — with the gate on, signals resume automatically when a band crosses 90%"}.${pairTxt}</div>` +
         `<div class="muted small" style="margin-top:4px">📚 Daily snapshots: <b>${hist.length}</b> day${hist.length === 1 ? "" : "s"} recorded (capped at ${BT.GATE_HISTORY_CAP})${passTrendTxt}. Trend arrows appear after a few days of dashboard visits.</div>` + trendTxt;
     });
   }
@@ -469,6 +477,15 @@
         meta.deliveryGate = await resolveDeliveryGateData(proMajor.pair);
       } catch (e) { meta.deliveryGate = { bands: [], total: 0 }; }
     }
+    /* Pair gate: hold verdicts on pairs whose own measured history shows their
+     * signals land below a coin flip (pooled directional accuracy, ≥20 samples). */
+    const pairGateOn = $("inPairGate") && $("inPairGate").checked;
+    if (pairGateOn && proMajor) {
+      try {
+        btn.textContent = "📉 Measuring pair accuracy\u2026";
+        meta.pairGate = await resolvePairGateData(proMajor.pair);
+      } catch (e) { meta.pairGate = { dirRate: null, n: 0, min: 0.5, minN: 20 }; }
+    }
     btn.textContent = "🧠 Reading candles…";
     setTimeout(() => {
       try {
@@ -652,7 +669,8 @@
     if (!el) return;
     const pro = r && r.pro;
     const gate = r && r.gate;
-    if ((!pro || (!pro.confluence.enabled && !pro.event.enabled)) && !(gate && gate.enabled)) { el.classList.add("hidden"); el.innerHTML = ""; return; }
+    const pairGate = r && r.pairGate;
+    if ((!pro || (!pro.confluence.enabled && !pro.event.enabled)) && !(gate && gate.enabled) && !(pairGate && pairGate.enabled)) { el.classList.add("hidden"); el.innerHTML = ""; return; }
     el.classList.remove("hidden");
     let html = "";
     if (gate && gate.enabled) {
@@ -663,13 +681,21 @@
           ? `<div class="pro-pass">🎯 <b>90% delivery gate ✓</b> — the ${esc(gate.band)} band measured <b>${pct}</b> directional accuracy on this pair (n=${gate.n}) — clears the 90% bar.</div>`
           : `<div class="pro-veto">🎯 <b>90% delivery gate:</b> the ${esc(gate.band)} band measured only <b>${pct}</b> directional accuracy on this pair (n=${gate.n}) — below the 90% bar, no signal issued.</div>`;
     }
-    if (pro.confluence.enabled) {
+    if (pairGate && pairGate.enabled) {
+      const pgPct = pairGate.dirRate != null ? Math.round(pairGate.dirRate * 100) + "%" : null;
+      html += pairGate.unmeasured
+        ? `<div class="pro-warn">📉 <b>Pair gate:</b> this pair's history is unmeasured so far (${pairGate.n} samples, needs ≥20) — passing through unmeasured; the 90% delivery gate still applies.</div>`
+        : pairGate.pass
+          ? `<div class="pro-pass">📉 <b>Pair gate ✓</b> — this pair measured <b>${pgPct}</b> pooled directional accuracy on its own history (n=${pairGate.n}) — above the 50% minimum, cleared for trading.</div>`
+          : `<div class="pro-veto">📉 <b>Pair gate:</b> this pair delivered only <b>${pgPct}</b> pooled directional accuracy on its own history (n=${pairGate.n}) — below the 50% minimum, historically worse than a coin flip. No signal issued on this pair.</div>`;
+    }
+    if (pro && pro.confluence.enabled) {
       const sc = (pro.confluence.slowScore > 0 ? "+" : "") + pro.confluence.slowScore;
       html += pro.confluence.veto
         ? `<div class="pro-veto">🛡️ <b>Pro filter \u2014 higher-timeframe veto:</b> the 120-day daily trend scores <b>${sc}</b> against this chart call \u2014 verdict downgraded to HOLD. <span class="muted">This veto improved 4 of 5 pairs in the Backtest Lab.</span></div>`
         : `<div class="pro-pass">🛡️ <b>Confluence \u2713</b> \u2014 the 120-day daily trend (score ${sc}) agrees with the chart call.</div>`;
     }
-    if (pro.event.enabled) {
+    if (pro && pro.event.enabled) {
       const label = pro.event.label ? " \u2014 " + esc(pro.event.label) : "";
       html += pro.event.veto
         ? `<div class="pro-veto">🛑 <b>Event veto:</b> high-impact event${label} ${pro.event.days === 0 ? "is today" : "is tomorrow"} \u2014 verdict downgraded to HOLD until it passes.</div>`
@@ -684,6 +710,11 @@
     return { bands: cal.bands || [], total: cal.total || 0, overall: cal.overall == null ? null : cal.overall };
   }
 
+  async function resolvePairGateData(pairKey) {
+    const cal = await pairCalibration(pairKey);
+    return { dirRate: cal && cal.overall != null ? cal.overall : null, n: cal ? (cal.total || 0) : 0, min: 0.5, minN: 20 };
+  }
+
   function initProFilters() {
     const cb = $("inProFilters");
     if (!cb) return;
@@ -696,6 +727,13 @@
     if (!cb) return;
     try { const v = localStorage.getItem("fxlens_deliverygate_v1"); if (v != null) cb.checked = v === "1"; } catch (e) {}
     cb.addEventListener("change", () => { try { localStorage.setItem("fxlens_deliverygate_v1", cb.checked ? "1" : "0"); } catch (e) {} });
+  }
+
+  function initPairGate() {
+    const cb = $("inPairGate");
+    if (!cb) return;
+    try { const v = localStorage.getItem("fxlens_pairgate_v1"); if (v != null) cb.checked = v === "1"; } catch (e) {}
+    cb.addEventListener("change", () => { try { localStorage.setItem("fxlens_pairgate_v1", cb.checked ? "1" : "0"); } catch (e) {} });
   }
 
   function showVerdict(r, meta) {
@@ -1203,6 +1241,7 @@
     initAIVision();
     initProFilters();
     initDeliveryGate();
+    initPairGate();
     updateTfHint();
     renderSessions();
     renderDashboard();

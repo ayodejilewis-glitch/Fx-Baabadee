@@ -404,6 +404,26 @@
 
 let conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, action);
 
+    /* Pair gate (opt-in, wired from the app): never trade a pair whose own
+     * measured history shows its signals land below a coin flip. Uses the
+     * pair's pooled directional accuracy over ~1 year (minimum 20 samples).
+     * Measured spread across majors: 26%–78% — the largest per-pair lever. */
+    let pairGate = null;
+    if (meta.pairGate && action !== "HOLD") {
+      const PG_MIN = meta.pairGate.min != null ? meta.pairGate.min : 0.5;
+      const PG_MIN_N = meta.pairGate.minN != null ? meta.pairGate.minN : 20;
+      const pgRate = meta.pairGate.dirRate, pgN = meta.pairGate.n || 0;
+      if (pgRate != null && pgN >= PG_MIN_N) {
+        const pass = pgRate >= PG_MIN;
+        pairGate = { enabled: true, threshold: PG_MIN, dirRate: pgRate, n: pgN, pass };
+        if (!pass) { action = "HOLD"; tone = "neutral"; conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, action); }
+      } else {
+        /* Unmeasured pair: passes through with a stated warning — the 90%
+         * delivery gate above remains the strict layer for claims. */
+        pairGate = { enabled: true, threshold: PG_MIN, dirRate: pgRate != null ? pgRate : null, n: pgN, pass: false, unmeasured: true };
+      }
+    }
+
     /* 90% delivery gate (opt-in, wired from the app): the verdict may only be
      * issued if this confidence band has MEASURED >= 90% directional delivery on
      * this pair's own history (minimum 8 samples). Unmeasured bands hold too —
@@ -437,6 +457,14 @@ let conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, 
           ? `\n\n🎯 90% DELIVERY GATE ✓ — the ${gate.band} band has been directionally right ${pct} of the time on this pair's measured history (n=${gate.n}) — it clears the 90% bar, so the signal stands.`
           : `\n\n🎯 90% DELIVERY GATE — the ${gate.band} band delivered ${pct} directional accuracy on this pair's history (n=${gate.n}), below the 90% bar. Per the gate you enabled, no signal is issued.`;
     }
+    if (pairGate) {
+      const pgPct = pairGate.dirRate != null ? Math.round(pairGate.dirRate * 100) + "%" : null;
+      narrative += pairGate.unmeasured
+        ? `\n\n📉 PAIR GATE — this pair's own history is unmeasured so far (needs ≥20 lab signals; have ${pairGate.n}). Passing through unmeasured — the 90% delivery gate still applies on top.`
+        : pairGate.pass
+          ? `\n\n📉 PAIR GATE ✓ — this pair's signals have been directionally right ${pgPct} of the time over its measured history (n=${pairGate.n}), above the ${Math.round(pairGate.threshold * 100)}% minimum — the pair is cleared for trading.`
+          : `\n\n📉 PAIR GATE — this pair's signals have delivered only ${pgPct} directional accuracy on its own measured history (n=${pairGate.n}), below the ${Math.round(pairGate.threshold * 100)}% minimum — historically worse than a coin flip. Per the gate you enabled, no signal is issued on this pair.`;
+    }
     if (pro) {
       const fmtS = s => (s > 0 ? "+" : "") + s;
       if (pro.confluence.enabled) {
@@ -461,7 +489,7 @@ let conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, 
     }
 
     return {
-      action, tone, score: total, parts, confidence: conf, pro, gate,
+      action, tone, score: total, parts, confidence: conf, pro, gate, pairGate,
       indicators: {
         rsi: Math.round(ind.rsi * 10) / 10,
         structure: ind.structure.label,

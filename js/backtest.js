@@ -278,6 +278,18 @@
     return "low";
   }
 
+  /* Pair-gate classifier: clears a pair for trading only when its pooled
+   * directional accuracy over ~1 year beats a coin flip (min 20 samples for
+   * reliability). Measured spread across majors runs 26%–78%, so this is the
+   * single largest per-pair accuracy lever found in the data. */
+  const PAIR_GATE_MIN_N = 20;
+  function pairGateVerdict(dirRate, n) {
+    if (dirRate == null || !(n >= PAIR_GATE_MIN_N)) return "unmeasured";
+    if (dirRate >= 0.5) return "pass";
+    if (dirRate >= 0.45) return "close";
+    return "low";
+  }
+
   /* ---- 📅 Gate history: daily snapshots of every pair x band delivery ----
    * Format: [{ date: "YYYY-MM-DD", cells: { "EUR/USD": { "70%+": [dirRate, n] } } }]
    * ascending by date. Same-day snapshots are replaced (latest measurement of
@@ -470,7 +482,7 @@
     };
   }
 
-  const api = { deliveryVerdict, upsertDailySnapshot, gateDelta, shiftDate, GATE_HISTORY_CAP, simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict, resolveAtOHLC, runIntraday };
+  const api = { deliveryVerdict, pairGateVerdict, PAIR_GATE_MIN_N, upsertDailySnapshot, gateDelta, shiftDate, GATE_HISTORY_CAP, simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict, resolveAtOHLC, runIntraday };
   root.FXLensBacktest = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
