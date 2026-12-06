@@ -22,7 +22,21 @@
  *   + event proximity                        53.4% (n=779)  <- hurt, left out
  *   + policy-rate differential               55.2% (n=810)  <- neutral, left out
  * Event risk stays covered by the separate pre-event veto; the rate
- * differential ships as carry CONTEXT in the narrative (js/rates.js). */
+ * differential ships as carry CONTEXT in the narrative (js/rates.js).
+ *
+ * Round-2 feature sweep (2026-12, same pooled setup, all trained for real):
+ *   current 11 features                      57.9% (n=757)  <- best shipped
+ *   + COT 4-week positioning change          58.3% (n=785)  within noise
+ *   + rate-differential 3-month change       58.0% (n=754)  within noise
+ *   + seasonality (day-of-year sin/cos)      55.5% (n=795)  HURTS, left out
+ *   + day-of-week                            57.7% (n=751)  flat
+ *   + 20d/60d momentum                       58.7% (n=744)  within noise, and
+ *                                             redundant with engine trend/EMA
+ *   + all of the above combined              57.1% (n=795)  worse
+ * With n≈750 the standard error is ~1.8pt, so every delta is inside noise:
+ * the 11-feature model stands as the best measured configuration. No further
+ * feature slots are open on this window — the lever with real headroom is
+ * more/better training signal, not more columns. */
 (function (root) {
   "use strict";
 
