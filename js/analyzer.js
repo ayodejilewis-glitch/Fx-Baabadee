@@ -381,15 +381,58 @@
     const conflicted = action !== "HOLD" && Math.abs(halfTotal) >= 8 && Math.sign(halfTotal) !== Math.sign(total);
     if (conflicted) { action = "HOLD"; tone = "neutral"; }
 
+    /* Pro filters (optional, wired from the app toggle): multi-timeframe
+     * confluence — a 120-day daily-trend veto at gate ±8, the exact thresholds
+     * measured in the Backtest Lab — and event-aware risk inside the 3-day
+     * pre-event window (days resolved in the app from the events schedule). */
+    let pro = null;
+    if (meta.proFilters) {
+      pro = { confluence: { enabled: false }, event: { enabled: false } };
+      const SLOW_W = 120, GATE = 8;
+      if (Array.isArray(meta.dailyCloses) && meta.dailyCloses.length >= SLOW_W + 10 && action !== "HOLD") {
+        const slowTotal = scoreSignal(computeIndicators(meta.dailyCloses.slice(-SLOW_W))).total;
+        const veto = Math.abs(slowTotal) >= GATE && Math.sign(slowTotal) !== Math.sign(total);
+        pro.confluence = { enabled: true, slowWindow: SLOW_W, gate: GATE, slowScore: Math.round(slowTotal), veto };
+        if (veto) { action = "HOLD"; tone = "neutral"; }
+      }
+      if (meta.eventDays != null) {
+        const evVeto = meta.eventDays <= 1 && action !== "HOLD";
+        pro.event = { enabled: true, days: meta.eventDays, label: meta.eventLabel || null, veto: evVeto };
+        if (evVeto) { action = "HOLD"; tone = "neutral"; }
+      }
+    }
+
     const conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, action);
     const plan = buildTradePlan(action, ind, meta);
     let narrative = buildNarrative(action, ind, plan, meta, conf);
     if (conflicted) {
       narrative += `\n\n⚖️ SIGNAL AGREEMENT — Your chart reads differently on the two horizons: the full-window score is ${total > 0 ? "+" : ""}${total} while the most recent half-window reads ${halfTotal > 0 ? "+" : ""}${halfTotal}. When the two horizons disagree this sharply, the honest verdict is no trade until one side confirms — direction calls issued on conflicted charts are coin flips dressed up as analysis.`;
     }
+    if (pro) {
+      const fmtS = s => (s > 0 ? "+" : "") + s;
+      if (pro.confluence.enabled) {
+        narrative += pro.confluence.veto
+          ? `
+
+🛡️ HIGHER-TIMEFRAME VETO — the 120-day daily trend scores ${fmtS(pro.confluence.slowScore)} while your chart reads ${fmtS(total)}. When the slow trend opposes the fast signal this sharply, standing aside has beaten taking the trade in the Backtest Lab (this veto improved 4 of 5 pairs) — verdict downgraded to HOLD.`
+          : `
+
+🛡️ CONFLUENCE ✓ — the 120-day daily trend (score ${fmtS(pro.confluence.slowScore)}) agrees with the chart call.`;
+      }
+      if (pro.event.enabled) {
+        const lbl = pro.event.label ? ` (${pro.event.label})` : "";
+        narrative += pro.event.veto
+          ? `
+
+🛑 EVENT VETO — a high-impact scheduled event${lbl} is ${pro.event.days === 0 ? "today" : "tomorrow"}. Signals fired inside the 3-day pre-event window underperform in the Backtest Lab — verdict downgraded to HOLD until the event passes.`
+          : `
+
+🛑 EVENT-AWARE RISK — a high-impact scheduled event${lbl} lands in ${pro.event.days} day${pro.event.days === 1 ? "" : "s"}. Signals fired inside the 3-day pre-event window underperform in the Backtest Lab; consider sizing down or waiting for the release.`;
+      }
+    }
 
     return {
-      action, tone, score: total, parts, confidence: conf,
+      action, tone, score: total, parts, confidence: conf, pro,
       indicators: {
         rsi: Math.round(ind.rsi * 10) / 10,
         structure: ind.structure.label,

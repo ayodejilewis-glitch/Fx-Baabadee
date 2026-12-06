@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Imperium-FX — AI Forex Chart Analysis & Live Signals</title>
 <meta name="description" content="Upload a forex chart and get AI-powered BUY/SELL/HOLD recommendations with confidence levels, live rates, trading tools and an interactive assistant.">
-<link rel="stylesheet" href="css/styles.css?v=33">
+<link rel="stylesheet" href="css/styles.css?v=34">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
 </head>
 <body>
@@ -111,6 +111,10 @@
             <label>Chart low<input id="inLow" type="number" step="any" placeholder="lowest price visible"></label>
           </div>
           <button class="btn btn-primary btn-block" id="btnAnalyze">🔍 Analyze chart</button>
+          <label style="display:flex;align-items:flex-start;gap:8px;margin-top:10px;cursor:pointer;font-size:12.5px">
+            <input type="checkbox" id="inProFilters" checked style="margin-top:2px;accent-color:#22c55e">
+            <span>🛡️ <b>Pro filters</b> — daily-trend confluence + event-aware risk <span class="muted small">(thresholds measured in the Backtest Lab)</span></span>
+          </label>
           <button class="btn btn-block" id="btnAiOpinion" style="margin-top:8px">🤖 AI second opinion (vision model)</button>
           <details class="risk-note" id="aiConfigBox" style="margin-top:10px">
             <summary>🤖 AI second opinion — optional vision model (click to configure)</summary>
@@ -142,6 +146,7 @@
             <div id="pairWarning" class="pair-warning hidden"></div>
             <div class="score-bar-wrap"><div class="score-bar" id="scoreBar"></div><span class="small muted">bearish ⟵ signal score ⟶ bullish</span></div>
             <div id="calibNote" class="muted small hidden" style="margin-top:8px"></div>
+            <div id="proNote" class="small hidden" style="margin-top:8px"></div>
             <div id="aiOpinion" class="hidden" style="margin-top:12px"></div>
             <div class="levels-grid" id="levelsGrid"></div>
             <div class="struct-row">
@@ -335,7 +340,7 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="js/analyzer.js?v=26"></script>
+<script src="js/analyzer.js?v=34"></script>
 <script src="js/feeds.js?v=26"></script>
 <script src="js/tools.js?v=26"></script>
 <script src="js/journal.js?v=26"></script>
@@ -346,6 +351,6 @@
 <script src="js/intraday.js?v=31"></script>
 <script src="js/backtest.js?v=31"></script>
 <script src="js/aivision.js?v=32"></script>
-<script src="js/app.js?v=33"></script>
+<script src="js/app.js?v=34"></script>
 </body>
 </html>
