@@ -260,3 +260,8 @@ tr.sig-detail.hidden{display:none}
 
 .pair-warning { margin: 10px 0; padding: 9px 12px; border: 1px solid rgba(245,158,11,.5); background: rgba(245,158,11,.08); color: #fbbf24; border-radius: 8px; font-size: 12.5px; }
 .pair-warning b { color: #f59e0b; }
+
+/* ------- collapsible config boxes ------- */
+details.risk-note > summary { cursor: pointer; font-weight: 700; user-select: none; }
+details.risk-note > summary:hover { color: #fbbf24; }
+details.risk-note[open] > summary { margin-bottom: 8px; }

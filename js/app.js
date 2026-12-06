@@ -431,6 +431,7 @@
       const out = $("aiOpinion");
       if (!uploadedImg || !lastResult) { toast("Analyze a chart first, then ask for a second opinion.", 5000); return; }
       if (!AV.hasKey()) {
+        const cfg = $("aiConfigBox"); if (cfg) cfg.open = true;
         out.classList.remove("hidden");
         out.innerHTML = `<div class="risk-note">🤖 To use the AI second opinion, paste a free key (console.mistral.ai) in the box above and hit <b>Save AI key</b>. It never leaves your browser except to the provider.</div>`;
         return;
@@ -441,6 +442,7 @@
       try {
         const v = await AV.analyzeImage(uploadedImg.src, lastMeta);
         renderAIOpinion(v, lastResult);
+        try { out.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (_) {}
       } catch (e) {
         out.innerHTML = `<div class="risk-note">⚠️ AI second opinion failed: ${esc(e.message)}</div>`;
       } finally {
@@ -972,6 +974,7 @@
       const pair = sel.value, res = ($("btRes") ? $("btRes").value : "daily-90");
       $("btResults").innerHTML = "";
       $("btnBacktest").disabled = true;
+      $("btnBacktest").textContent = "⏳ Running…";
       try {
         if (res.startsWith("daily-")) {
           const days = Number(res.split("-")[1]) || 90;
@@ -981,6 +984,7 @@
           renderBacktest(r);
         } else {
           if (!window.FXLensIntraday || !window.FXLensIntraday.hasKey()) {
+            const ds = $("dataSourceBox"); if (ds) ds.open = true;
             $("btStatus").innerHTML = `⚠️ Intraday bars need an API key — paste a free one in the <b>Data source</b> box above (stored only in this browser), or switch back to Daily.`;
             return;
           }
@@ -990,6 +994,7 @@
         $("btStatus").innerHTML = `⚠️ Backtest failed: ${esc(e.message)}`;
       } finally {
         $("btnBacktest").disabled = false;
+        $("btnBacktest").textContent = "🧪 Run backtest";
       }
     });
   }

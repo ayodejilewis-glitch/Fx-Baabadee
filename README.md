@@ -2,73 +2,109 @@
 
 [![GitHub Pages deploy](https://github.com/ayodejilewis-glitch/Fx-Baabadee/actions/workflows/pages/pages-build-deployment/badge.svg)](https://github.com/ayodejilewis-glitch/Fx-Baabadee/actions/workflows/pages/pages-build-deployment)
 [![Live site](https://img.shields.io/website?url=https%3A%2F%2Fayodejilewis-glitch.github.io%2FFx-Baabadee%2F&label=live%20site&logo=github)](https://ayodejilewis-glitch.github.io/Fx-Baabadee/)
-[![Tests](https://img.shields.io/badge/tests-32%2F32%20passing-brightgreen)](test/)
+[![Tests](https://img.shields.io/badge/tests-105%2F105%20passing-brightgreen)](test/)
 
-**Badges:** 🚀 **GitHub Pages deploy** — status of the latest automatic site deployment (every push to `main` rebuilds the site) · 🌐 **Live site** — whether the public app URL is up (click to open it) · ✅ **Tests** — the Node test suite covering the chart-vision analyzer, feeds, calendar, tools, journal and chat engine.
+**Badges:** 🚀 **GitHub Pages deploy** — status of the latest automatic site deployment (every push to `main` rebuilds the site) · 🌐 **Live site** — whether the public app URL is up (click to open it) · ✅ **Tests** — the Node test suite covering the chart-vision analyzer, extraction, backtest engine, events, intraday adapters, AI-vision adapters, calendar, timeframes, market hours and chat engine.
 
-A self-contained forex analysis web app — upload a chart screenshot and get an expert-style **BUY / SELL / HOLD** verdict with a **confidence level**, live rates, trading tools and an interactive AI assistant.
+A self-contained forex analysis web app — upload a chart screenshot and get an expert-style **BUY / SELL / HOLD** verdict with a **confidence level**, live rates, a **self-backtesting engine** that measures how often its own signals are right, trading tools, journal, economic calendar and an interactive AI assistant.
 
-> ⚠️ Educational tool only. Not financial advice.
+> ⚡ Imperium gives decision-ready signals — execute only with your own risk plan (≤ 2% risk per trade). Measured performance is shown per pair in the Backtest Lab; past performance does not guarantee future results.
 
 ## Features
 
 | Area | What it does |
 |---|---|
-| **🤖 AI Chart Analysis** | Upload any MT4/MT5/TradingView screenshot. The vision engine extracts the price line or candles from the image, timeframe-aware: pick M1–W1 and the analysis adapts — holding-period guidance, stop/target calibration and a confidence multiplier per timeframe — plus trend (regression + EMA cross), momentum (RSI), market structure (HH/HL vs LH/LL), volatility and range position, then produces a verdict with entry / stop / TP1 / TP2, risk:reward and a calibrated **confidence %**. The uploaded chart is annotated with the trend line, support & resistance and the last-price marker. |
-| **📡 Live Feeds** | Live reference rates for 10 major pairs & crosses from the free, key-less Frankfurter API (ECB data), with selectable 7d / 30d / 90d sparkline ranges and auto-refresh. Falls back to a clearly-labeled offline sample when there's no network. |
-| **💬 AI Assistant** | Interactive chat: `"analyze GBPJPY"`, `"convert 500 usd to eur"`, `"position size 10000 risk 1 entry 1.0850 stop 1.0800"`, `"market sessions"`, `"my stats"`, `"explain confidence"` — with quick-reply chips. |
-| **📅 Economic Calendar** | Upcoming releases from the live ForexFactory weekly feed (curated fallback with official FOMC/ECB dates), impact filters, countdowns, a **24h volatility risk advisory** for position sizing, and an **expert brief on every event** — why it moves markets, how professionals trade it, most-affected pairs, expected pip range. Also integrated into the AI assistant ("this week's events"). |
-| **🧰 Trading Tools** | Position size calculator (uses live pip values), pip value & P/L calculator, risk:reward evaluator, currency converter, and a live market-sessions clock (Sydney/Tokyo/London/New York). |
+| **🤖 AI Chart Analysis** | Upload any MT4/MT5/TradingView screenshot — analysis runs automatically on upload. The vision engine extracts the price line or candles from the image, timeframe-aware (1m → 1M: holding-period guidance, stop/target calibration and a confidence multiplier per timeframe), plus trend (regression + EMA cross), momentum (RSI), market structure (HH/HL vs LH/LL), volatility and range position. Produces a verdict with **entry / stop / TP1 / TP2 in real prices with pip distances**, risk:reward and a calibrated **confidence %**. The pair is auto-detected (filename or chart content). The uploaded chart is annotated with the trend line, support & resistance and the last-price marker. |
+| **🧪 Backtest Lab** | Imperium replays its *exact* signal pipeline (indicators → score → agreement gate → confidence → levels) over real historical rates and reports how it *actually* performed — per pair, per confidence band, per direction. Five measurement cards: **confidence bands** (hit rate vs the engine's own breakeven), **pair-adaptive targets** (median-MFE calibration, out-of-sample), **multi-timeframe confluence** (slow-trend veto), **event-aware risk** (FOMC/ECB/NFP pre-event veto) and **confidence calibration** (does a "70%" really deliver 70%?). Every result gets an honest trust verdict: **STRONG / POSITIVE / MARGINAL / WEAK**. Resolutions: daily 90/180/365 days (key-less) or 1h/15m real OHLC bars (needs a key). |
+| **📡 Data Sources** | Daily resolution works with **no key at all** (ECB reference rates via Frankfurter). Optional free **Twelve Data** (~800 req/day, recommended) or **Alpha Vantage** (~25 req/day) keys unlock true intraday OHLC for the Backtest Lab — keys live only in your browser's localStorage. |
+| **🧠 Confidence Calibration** | The live verdict card shows a 🎯 calibrated-odds note: what that confidence band *measurably delivered* on that pair's recent history (e.g. "EUR/USD 60–69% band: calls were directionally right 78% of the time — underconfident"). Cached 24h per pair; Bayesian-smoothed so small samples can't overclaim. |
+| **🤖 AI Second Opinion** | An optional multimodal vision model (Mistral **Pixtral** — free tier — or OpenAI gpt-4o-mini) reads your chart independently and is shown as a **separate, clearly-labeled unmeasured** card with an agreement badge (✅ agrees / ⚠️ partial / ❌ disagrees). It is never blended into the measured verdict. |
+| **📅 Economic Calendar** | Upcoming releases from the live ForexFactory weekly feed plus a curated archive (official FOMC/ECB schedules 2024–2026, NFP first-Fridays), period filters (yesterday / today / this week / next week / last week / past 30 days / this month / all), impact & currency filters, **past-event review** with a persistent localStorage archive, countdowns, a 24h volatility risk advisory and an expert brief on every event. Integrated into the live pipeline via the 3-day pre-event veto. |
+| **📈 Live Feeds** | Live reference rates for 10 major pairs & crosses (Frankfurter → open.er-api.com fallback) with selectable sparkline ranges, auto-refresh, an **FX market-hours gate** (honest "market closed" banner Fri 5pm → Sun 5pm ET) and a **Crypto · 24/7 card** (BTC/ETH) for weekend coverage. |
+| **💬 AI Assistant** | Interactive chat: `"analyze GBPJPY"`, `"convert 500 usd to eur"`, `"position size 10000 risk 1 entry 1.0850 stop 1.0800"`, `"market sessions"`, `"my stats"`, `"explain confidence"`, `"this week's events"` — with quick-reply chips. |
+| **🧰 Trading Tools** | Position size calculator (live pip values), pip value & P/L calculator, risk:reward evaluator, currency converter, live market-sessions clock. |
 | **📓 Trading Journal** | Log trades, auto-computed P/L from live rates, win rate, profit factor. |
-| **📊 Dashboard** | Signal history, journal stats, market snapshot, daily signal usage (free plan: 3/day). |
+| **📊 Dashboard** | **Clickable signal history** — every past signal stores its full verdict snapshot (entry/stop/TPs in pips, confidence, mode, narrative) and can be reopened for review; journal stats, market snapshot, quick actions. |
+
+## Measured results, not promises
+
+The Backtest Lab exists so you never have to take a confidence number on faith:
+
+- **Hit rate vs breakeven** — at the 1D profile's 1:6 risk:reward, breakeven is 14.3%; the lab reports the measured hit rate and the expectancy in R multiples per pair.
+- **Directional accuracy** — separate from the R:R game: how often the *direction* of the call was right at all.
+- **Confidence calibration** — every band (50–59%, 60–69%, 70%+) is graded against its own claim: **calibrated / underconfident / overconfident / too few samples**.
+- **Honest limits, stated in the UI**: daily reference rates give one close per business day (intraday moves approximated unless you add an OHLC key); consecutive-day signals overlap; within each bar the stop is checked before the target (conservative). Real measured examples differ wildly per pair — that's the point: the lab shows you where *not* to trust the engine.
 
 ## How the chart analysis works
 
 1. The image is drawn to a canvas and pixels are classified (background / grid / green / red / line).
 2. Per-column medians produce a normalized price series (works for both line charts and candlesticks).
 3. Indicators are computed on the extracted series: linear-regression slope, EMA fast/slow, RSI(14), higher-highs/higher-lows structure, per-bar volatility, position-in-range.
-4. A weighted score (−100…+100) maps to **BUY / SELL / HOLD**; confidence blends signal agreement, extraction quality and a volatility penalty.
-5. If you supply the chart's visible high/low (and current price), levels are mapped to real prices; otherwise they're chart-relative.
+4. A weighted score (−100…+100) maps to **BUY / SELL / HOLD** (±18 thresholds); a cross-window agreement gate forces HOLD when the recent half contradicts the call; confidence blends signal agreement, extraction quality and a volatility penalty, floored at 50% for directional calls.
+5. If you supply the chart's visible high/low (and current price), levels are mapped to real prices with pip distances; otherwise they're chart-relative.
+6. Daily reference rates are appended so the verdict also reflects the real live price when the market is open.
+
+## Bring your own keys
+
+Everything works without any key. Optional free keys unlock more — and **every key lives only in your browser's localStorage**; it is never committed to this repo and is sent nowhere except its provider.
+
+| Key | Get it (free) | What it unlocks | Where to paste it |
+|---|---|---|---|
+| **Twelve Data** (~800 req/day) | twelvedata.com | True 1h & 15m OHLC bars for the Backtest Lab (~2 weeks of 1h / ~4 days of 15m per run) | Backtest Lab → *Data source* box |
+| **Alpha Vantage** (~25 req/day) | alphavantage.co | Same as above, fallback provider | Backtest Lab → *Data source* box |
+| **Mistral** (free tier) | console.mistral.ai | 🤖 AI second opinion on your chart (Pixtral vision model) | Analyze view → *AI second opinion* box |
+| **OpenAI** (paid) | platform.openai.com | Same, via gpt-4o-mini | Analyze view → *AI second opinion* box |
+
+Known data limits (stated honestly in the app too): intraday verdicts are measured on short windows; daily rates are one close per business day; NFP dates are approximate (first Friday) and CPI/GDP/BoE/BoJ are not in the event filter; AI opinions are unmeasured by design.
 
 ## Security
 
-- **Content-Security-Policy** locked to `'self'` scripts (no inline JS), `data:` images, and exactly four whitelisted API endpoints for network calls (`api.frankfurter.dev`, `api.frankfurter.app`, `open.er-api.com`, `nfs.faireconomy.media`) — anything else is blocked by the browser.
+- **Content-Security-Policy** locked to `'self'` scripts (no inline JS), `data:` images, and exactly nine whitelisted API endpoints for network calls (`api.frankfurter.dev`, `api.frankfurter.app`, `open.er-api.com`, `nfs.faireconomy.media`, `api.coingecko.com`, `api.twelvedata.com`, `www.alphavantage.co`, `api.mistral.ai`, `api.openai.com`) — anything else is blocked by the browser.
+- **API keys never touch the repo or any server**: intraday and AI keys are stored only in your browser's `localStorage` and sent only to the provider you chose.
 - **All untrusted content is HTML-escaped** before rendering: user input (chat messages, journal entries, pair names) *and* third-party data (calendar feed titles/forecasts, rate APIs) — a malicious or compromised feed cannot inject script into the page.
-- **No backend, no accounts, no secrets**: everything runs client-side; journal/settings live only in your browser's `localStorage`. There is nothing server-side to breach.
+- **No backend, no accounts**: everything runs client-side; journal/settings/keys live only in your browser. There is nothing server-side to breach.
 - **No third-party code at all** — zero external scripts, fonts or CDNs; the entire bundle is self-contained and auditable.
 - Referrer policy: `no-referrer`.
 
-## Run it
+## Deployment
 
-No build step, no dependencies:
+The site deploys itself:
+
+1. Push to `main` → the GitHub Actions Pages workflow rebuilds and publishes automatically (see the 🚀 badge).
+2. Static assets are cache-busted with a version query (`js/app.js?v=33`). After a deploy, if you still see the old UI, open the site with a fresh query string — e.g. `https://ayodejilewis-glitch.github.io/Fx-Baabadee/?v=33` — or hard-refresh (Ctrl/Cmd+Shift+R). The HTML itself is served fresh by Pages; the `?v=N` tags are what force browsers to pick up changed JS/CSS.
+3. To verify a deploy landed, check the 🚀 badge is green, then confirm the page source references the latest `?v=N`.
+
+Run it anywhere else — it's a pure static site, no build step, no dependencies:
 
 ```bash
-# any static server works
+# local preview: any static server works
 python3 -m http.server 8080
 # or: npx serve .
 ```
 
-Then open http://localhost:8080. Deploy by dropping the folder on any static host (GitHub Pages, Netlify, Vercel…).
-
-> Live rates are fetched from the browser via `api.frankfurter.app` (free, no API key). Without network access the app still works using labeled sample data.
+> Live rates are fetched from the browser via free key-less APIs. Without network access the app still works using labeled sample data.
 
 ## Project layout
 
 ```
-index.html          app shell + all views
+index.html          app shell + all views (CSP, market-hours banner, Backtest Lab)
 css/styles.css      dark trading-terminal theme
 js/analyzer.js      chart-vision engine (extract → indicators → signal → confidence)
-js/feeds.js         live rates + history + offline fallback
+js/feeds.js         live rates + history + offline fallback + market hours
 js/tools.js         position size, P/L, R:R, sessions
 js/journal.js       trade log + stats (localStorage)
 js/chat.js          interactive assistant (intent matching over live data)
-js/calendar.js      economic calendar + expert per-event analysis + risk advisory
-js/app.js           views, rendering, events
-test/               Node-based unit tests for the analyzer core
+js/calendar.js      economic calendar + expert per-event analysis + localStorage archive
+js/events.js        high-impact event schedule (FOMC/ECB 2024–2026, NFP) for the risk veto
+js/intraday.js      Twelve Data / Alpha Vantage OHLC adapters (key in browser)
+js/backtest.js      self-backtesting engine (signal replay, adaptive targets, calibration)
+js/aivision.js      Mistral Pixtral / OpenAI vision second-opinion adapters (key in browser)
+js/app.js           views, rendering, events, lab cards
+test/               Node-based unit tests (10 files, 105 tests)
 ```
 
 ## Run tests
 
 ```bash
-node --test
+node --test        # 105 tests across 10 files
 ```

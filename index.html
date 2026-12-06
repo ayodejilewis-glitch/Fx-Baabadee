@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Imperium-FX — AI Forex Chart Analysis & Live Signals</title>
 <meta name="description" content="Upload a forex chart and get AI-powered BUY/SELL/HOLD recommendations with confidence levels, live rates, trading tools and an interactive assistant.">
-<link rel="stylesheet" href="css/styles.css?v=26">
+<link rel="stylesheet" href="css/styles.css?v=33">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
 </head>
 <body>
@@ -112,8 +112,9 @@
           </div>
           <button class="btn btn-primary btn-block" id="btnAnalyze">🔍 Analyze chart</button>
           <button class="btn btn-block" id="btnAiOpinion" style="margin-top:8px">🤖 AI second opinion (vision model)</button>
-          <div class="risk-note" id="aiConfigBox" style="margin-top:10px">
-            <b>🔓 AI second opinion — optional.</b> A multimodal vision model reads your chart independently (candle patterns, trendlines) and is shown as a <b>separate, unmeasured</b> card — it is never blended into the measured verdict. Runs only when you click the button (each call costs a fraction of a cent). Free key at <b>console.mistral.ai</b>; stored only in this browser.
+          <details class="risk-note" id="aiConfigBox" style="margin-top:10px">
+            <summary>🤖 AI second opinion — optional vision model (click to configure)</summary>
+            <div style="margin-top:8px">A multimodal vision model reads your chart independently (candle patterns, trendlines) and is shown as a <b>separate, unmeasured</b> card — it is never blended into the measured verdict. Runs only when you click the button (each call costs a fraction of a cent). Free key at <b>console.mistral.ai</b>; stored only in this browser.
             <div class="form-grid" style="margin-top:8px">
               <label>Provider<select id="aiProvider"><option value="mistral" selected>Mistral (Pixtral — free tier)</option><option value="openai">OpenAI (gpt-4o-mini)</option></select></label>
               <label>Model<input id="aiModel" type="text" placeholder="default: pixtral-12b-2409"></label>
@@ -121,7 +122,7 @@
             </div>
             <div style="margin-top:8px"><button class="btn" id="btnAiSave">Save AI key</button> <button class="btn" id="btnAiClear">Clear</button></div>
             <div class="muted small" id="aiStatus" style="margin-top:6px"></div>
-          </div>
+          </details>
           <div class="muted small" id="tfHint" style="margin-top:8px">Timeframe shapes the analysis: holding period, stop/target calibration and confidence.</div>
           <div class="muted small">Optional fields map pixel levels to real prices — the more you give, the sharper the levels.</div>
         </div>
@@ -290,15 +291,16 @@
           <label>History / resolution<select id="btRes"><option value="daily-90" selected>Daily · 90 days</option><option value="daily-180">Daily · 180 days</option><option value="daily-365">Daily · 1 year</option><option value="1h">1-hour bars · ~2 weeks (needs key)</option><option value="15m">15-minute bars · ~4 days (needs key)</option></select></label>
           <label>&nbsp;<button class="btn btn-primary" id="btnBacktest">🧮 Run backtest</button></label>
         </div>
-        <div class="risk-note" id="dataSourceBox" style="margin-bottom:12px">
-          <b>🔓 Data source — optional intraday bars.</b> Daily resolution works with no key (ECB reference rates). For real intraday OHLC (1h / 15m) paste a free API key — it is stored only in this browser's localStorage, never sent anywhere except the provider, and never committed to this repository. Free keys: <b>twelvedata.com</b> (~800 req/day, recommended) or <b>alphavantage.co</b> (~25 req/day).
+        <details class="risk-note" id="dataSourceBox" style="margin-bottom:12px">
+          <summary>📡 Data source — optional intraday bars (Twelve Data / Alpha Vantage) — click to configure</summary>
+          <div style="margin-top:8px">Daily resolution works with no key (ECB reference rates). For real intraday OHLC (1h / 15m) paste a free API key — it is stored only in this browser's localStorage, never sent anywhere except the provider, and never committed to this repository. Free keys: <b>twelvedata.com</b> (~800 req/day, recommended) or <b>alphavantage.co</b> (~25 req/day).
           <div class="form-grid" style="margin-top:8px">
             <label>Provider<select id="dsProvider"><option value="twelvedata" selected>Twelve Data (recommended)</option><option value="alphavantage">Alpha Vantage</option></select></label>
             <label>API key<input id="dsKey" type="password" placeholder="paste key — stays in this browser" autocomplete="off"></label>
             <label>&nbsp;<span><button class="btn" id="btnDsSave">Save key</button> <button class="btn" id="btnDsClear">Clear</button></span></label>
           </div>
           <div class="muted small" id="dsStatus" style="margin-top:6px"></div>
-        </div>
+        </details>
         <div id="btStatus" class="muted small">Pick a pair and run the backtest — results below are measured, not promised.</div>
         <div id="btResults"></div>
         <div class="risk-note">⚖️ Honest limits: in Daily mode reference rates give one close per business day, so intraday moves are approximated (pick a bar resolution with an API key for true OHLC); consecutive-day signals overlap; within each bar the stop is checked before the target (conservative). Past performance does not guarantee future results.</div>
@@ -344,6 +346,6 @@
 <script src="js/intraday.js?v=31"></script>
 <script src="js/backtest.js?v=31"></script>
 <script src="js/aivision.js?v=32"></script>
-<script src="js/app.js?v=32"></script>
+<script src="js/app.js?v=33"></script>
 </body>
 </html>
