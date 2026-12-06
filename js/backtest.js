@@ -278,6 +278,48 @@
     return "low";
   }
 
+  /* ---- 📅 Gate history: daily snapshots of every pair x band delivery ----
+   * Format: [{ date: "YYYY-MM-DD", cells: { "EUR/USD": { "70%+": [dirRate, n] } } }]
+   * ascending by date. Same-day snapshots are replaced (latest measurement of
+   * the day wins); the list is capped so storage stays bounded. */
+
+  const GATE_HISTORY_CAP = 180;
+
+  function shiftDate(dateStr, days) {
+    const t = Date.parse(dateStr + "T00:00:00Z");
+    if (!isFinite(t)) return null;
+    return new Date(t - days * 864e5).toISOString().slice(0, 10);
+  }
+
+  function upsertDailySnapshot(history, dateStr, cells, capDays) {
+    const cap = capDays || GATE_HISTORY_CAP;
+    const list = Array.isArray(history) ? history.filter(h => h && h.date && h.cells && h.date !== dateStr) : [];
+    list.push({ date: dateStr, cells });
+    list.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+    return list.slice(-cap);
+  }
+
+  /* Delta of one pair/band cell versus the latest snapshot at least lookbackDays
+   * older than dateStr. Returns { delta, pastDate, pastRate } or null when no
+   * comparable past snapshot exists. */
+  function gateDelta(history, dateStr, pairKey, band, lookbackDays) {
+    if (!Array.isArray(history)) return null;
+    const cur = history.find(h => h.date === dateStr);
+    if (!cur || !cur.cells || !cur.cells[pairKey] || !(band in cur.cells[pairKey])) return null;
+    const curRate = cur.cells[pairKey][band][0];
+    if (typeof curRate !== "number") return null;
+    const target = shiftDate(dateStr, lookbackDays || 7);
+    if (!target) return null;
+    let past = null;
+    history.forEach(h => {
+      if (h.date < dateStr && h.date <= target && (!past || h.date > past.date)) past = h;
+    });
+    if (!past || !past.cells || !past.cells[pairKey] || !(band in past.cells[pairKey])) return null;
+    const pastRate = past.cells[pairKey][band][0];
+    if (typeof pastRate !== "number") return null;
+    return { delta: curRate - pastRate, pastDate: past.date, pastRate };
+  }
+
   function calibrationFromTrades(trades) {
     const bands = CAL_BANDS.map(band => {
       const list = trades.filter(t => t.band === band);
@@ -428,7 +470,7 @@
     };
   }
 
-  const api = { deliveryVerdict, simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict, resolveAtOHLC, runIntraday };
+  const api = { deliveryVerdict, upsertDailySnapshot, gateDelta, shiftDate, GATE_HISTORY_CAP, simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict, resolveAtOHLC, runIntraday };
   root.FXLensBacktest = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

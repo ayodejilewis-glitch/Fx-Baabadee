@@ -152,19 +152,68 @@
     const jobs = pairs.map(m => pairCalibration(m.pair).then(cal => ({ pair: m.pair, cal })).catch(() => ({ pair: m.pair, cal: null })));
     Promise.all(jobs).then(rows => {
       if (seq !== gateReportSeq) return; // a newer render superseded this one
+      // ---- daily snapshot: persist today's measured delivery so trends accrue across visits ----
+      const today = new Date().toISOString().slice(0, 10);
+      let hist = [];
+      try { hist = JSON.parse(localStorage.getItem("fxlens_gate_history_v1") || "[]"); } catch (e) { hist = []; }
+      const snapCells = {};
+      rows.forEach(r => {
+        const c = {};
+        ["50–59%", "60–69%", "70%+"].forEach(band => {
+          const b = r.cal && r.cal.bands ? r.cal.bands.find(x => x.band === band) : null;
+          c[band] = [b && b.dirRate != null ? Math.round(b.dirRate * 1000) / 1000 : null, b ? b.n : 0];
+        });
+        snapCells[r.pair] = c;
+      });
+      if (BT.upsertDailySnapshot) hist = BT.upsertDailySnapshot(hist, today, snapCells);
+      try { localStorage.setItem("fxlens_gate_history_v1", JSON.stringify(hist)); } catch (e) { /* storage full — trend tracking degrades silently */ }
+
+      const LOOKBACK = 7;
       let passCount = 0;
+      const trendUps = [];
       const body = rows.map(r => {
         const cells = ["50–59%", "60–69%", "70%+"].map(band => {
           const b = r.cal && r.cal.bands ? r.cal.bands.find(x => x.band === band) : null;
           const v = BT.deliveryVerdict(b ? b.dirRate : null, b ? b.n : 0);
           if (v === "pass") passCount++;
           const pct = b && b.dirRate != null ? Math.round(b.dirRate * 100) + "%" : "—";
-          return `<td class="gate-cell gate-${v}">${pct}<span class="gate-n">n=${b ? b.n : 0}</span></td>`;
+          let deltaHTML = "";
+          if (b && b.dirRate != null && BT.gateDelta) {
+            const d = BT.gateDelta(hist, today, r.pair, band, LOOKBACK);
+            if (d && typeof d.delta === "number") {
+              const pts = Math.round(d.delta * 1000) / 10;
+              if (pts >= 3) {
+                deltaHTML = `<span class="gate-delta up">▲+${pts.toFixed(1)}</span>`;
+                if (v !== "pass") trendUps.push({ pair: r.pair, band, pts });
+              } else if (pts <= -3) {
+                deltaHTML = `<span class="gate-delta down">▼${pts.toFixed(1)}</span>`;
+              } else if (Math.abs(pts) >= 0.5) {
+                deltaHTML = `<span class="gate-delta">·${pts > 0 ? "+" : ""}${pts.toFixed(1)}</span>`;
+              }
+            }
+          }
+          return `<td class="gate-cell gate-${v}">${pct}<span class="gate-n">n=${b ? b.n : 0}${deltaHTML ? " " : ""}${deltaHTML}</span></td>`;
         }).join("");
         return `<tr><td><b>${esc(r.pair)}</b></td>${cells}</tr>`;
       }).join("");
+      // pass-count trend: how many band-pairs passed the gate ~7d ago vs now
+      let pastPass = null;
+      const pastSnap = hist.filter(h => h && h.date && h.date < today && h.date <= BT.shiftDate(today, LOOKBACK)).pop();
+      if (pastSnap && pastSnap.cells) {
+        pastPass = 0;
+        Object.keys(pastSnap.cells).forEach(pk => {
+          Object.keys(pastSnap.cells[pk] || {}).forEach(band => {
+            const cell = pastSnap.cells[pk][band];
+            if (BT.deliveryVerdict(cell && cell[0], cell && cell[1] ? cell[1] : 0) === "pass") pastPass++;
+          });
+        });
+      }
+      const passTrendTxt = pastPass != null ? ` · bands passing ${LOOKBACK}d ago: <b>${pastPass}</b> → now: <b>${passCount}</b>` : "";
+      trendUps.sort((a, b) => b.pts - a.pts);
+      const trendTxt = trendUps.length ? `<div class="risk-note" style="margin-top:6px">📈 <b>Trending toward the gate (${LOOKBACK}d):</b> ${trendUps.slice(0, 4).map(t => `${esc(t.pair)} ${esc(t.band)} ▲+${t.pts.toFixed(1)} pts`).join(" · ")}${trendUps.length > 4 ? ` · +${trendUps.length - 4} more` : ""}</div>` : "";
       el.innerHTML = `<div class="table-wrap"><table class="table gate-table"><thead><tr><th>Pair</th><th>50–59%</th><th>60–69%</th><th>70%+</th></tr></thead><tbody>${body}</tbody></table></div>` +
-        `<div class="muted small" style="margin-top:6px">Each cell: measured directional accuracy (price on the signaled side 10 days later) over ~1 year of that pair's history. <b class="gate-pass-txt">Green ≥90%</b> passes the 90% delivery gate · amber 75–89% · red &lt;75% · grey = unmeasured (fewer than 8 signals on this window). <b>${passCount} of ${rows.length * 3}</b> band-pairs pass right now${passCount ? "" : " — with the gate on, signals resume automatically when a band crosses 90%"}.</div>`;
+        `<div class="muted small" style="margin-top:6px">Each cell: measured directional accuracy (price on the signaled side 10 days later) over ~1 year of that pair's history. <b class="gate-pass-txt">Green ≥90%</b> passes the 90% delivery gate · amber 75–89% · red &lt;75% · grey = unmeasured (fewer than 8 signals on this window). <b>${passCount} of ${rows.length * 3}</b> band-pairs pass right now${passCount ? "" : " — with the gate on, signals resume automatically when a band crosses 90%"}.</div>` +
+        `<div class="muted small" style="margin-top:4px">📚 Daily snapshots: <b>${hist.length}</b> day${hist.length === 1 ? "" : "s"} recorded (capped at ${BT.GATE_HISTORY_CAP})${passTrendTxt}. Trend arrows appear after a few days of dashboard visits.</div>` + trendTxt;
     });
   }
 

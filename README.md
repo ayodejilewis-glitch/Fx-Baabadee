@@ -2,7 +2,7 @@
 
 [![GitHub Pages deploy](https://github.com/ayodejilewis-glitch/Fx-Baabadee/actions/workflows/pages/pages-build-deployment/badge.svg)](https://github.com/ayodejilewis-glitch/Fx-Baabadee/actions/workflows/pages/pages-build-deployment)
 [![Live site](https://img.shields.io/website?url=https%3A%2F%2Fayodejilewis-glitch.github.io%2FFx-Baabadee%2F&label=live%20site&logo=github)](https://ayodejilewis-glitch.github.io/Fx-Baabadee/)
-[![Tests](https://img.shields.io/badge/tests-105%2F105%20passing-brightgreen)](test/)
+[![Tests](https://img.shields.io/badge/tests-119%2F119%20passing-brightgreen)](test/)
 
 **Badges:** 🚀 **GitHub Pages deploy** — status of the latest automatic site deployment (every push to `main` rebuilds the site) · 🌐 **Live site** — whether the public app URL is up (click to open it) · ✅ **Tests** — the Node test suite covering the chart-vision analyzer, extraction, backtest engine, events, intraday adapters, AI-vision adapters, calendar, timeframes, market hours and chat engine.
 
@@ -25,7 +25,7 @@ A self-contained forex analysis web app — upload a chart screenshot and get an
 | **💬 AI Assistant** | Interactive chat: `"analyze GBPJPY"`, `"convert 500 usd to eur"`, `"position size 10000 risk 1 entry 1.0850 stop 1.0800"`, `"market sessions"`, `"my stats"`, `"explain confidence"`, `"this week's events"` — with quick-reply chips. |
 | **🧰 Trading Tools** | Position size calculator (live pip values), pip value & P/L calculator, risk:reward evaluator, currency converter, live market-sessions clock. |
 | **📓 Trading Journal** | Log trades, auto-computed P/L from live rates, win rate, profit factor. |
-| **📊 Dashboard** | **Clickable signal history** — every past signal stores its full verdict snapshot (entry/stop/TPs in pips, confidence, mode, narrative) and can be reopened for review; journal stats, market snapshot, quick actions — plus the 🎯 **90% Delivery Gate Report**: all 10 pairs × 3 confidence bands measured on ~1 year of history, colored by delivery, so you can see at a glance which pairs could pass the gate today. |
+| **📊 Dashboard** | **Clickable signal history** — every past signal stores its full verdict snapshot (entry/stop/TPs in pips, confidence, mode, narrative) and can be reopened for review; journal stats, market snapshot, quick actions — plus the 🎯 **90% Delivery Gate Report**: all 10 pairs × 3 confidence bands measured on ~1 year of history, colored by delivery, so you can see at a glance which pairs could pass the gate today. A **daily snapshot history** (capped at 180 days, stored locally) records each visit's measurements and shows 7-day trend arrows (▲/▼ in points) plus a *"Trending toward the gate"* callout, so you can track which bands are moving toward the 90% pass threshold over time. |
 
 ## Measured results, not promises
 
@@ -102,11 +102,11 @@ js/intraday.js      Twelve Data / Alpha Vantage OHLC adapters (key in browser)
 js/backtest.js      self-backtesting engine (signal replay, adaptive targets, calibration)
 js/aivision.js      Mistral Pixtral / OpenAI vision second-opinion adapters (key in browser)
 js/app.js           views, rendering, events, lab cards
-test/               Node-based unit tests (10 files, 105 tests)
+test/               Node-based unit tests (11 files, 119 tests)
 ```
 
 ## Run tests
 
 ```bash
-node --test        # 105 tests across 10 files
+node --test        # 119 tests across 11 files
 ```

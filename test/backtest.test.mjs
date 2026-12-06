@@ -181,3 +181,29 @@ test("deliveryVerdict: gate classifier thresholds", () => {
   assert.equal(B.deliveryVerdict(null, 0), "unmeasured");
   assert.equal(B.deliveryVerdict(undefined, 0), "unmeasured");
 });
+
+test("gate history: upsert replaces same-day, appends others, caps length", () => {
+  const mk = (date, r) => ({ date, cells: { "EUR/USD": { "70%+": [r, 10] } } });
+  let h = B.upsertDailySnapshot([], "2026-12-04", mk("2026-12-04", 0.5).cells, 3);
+  h = B.upsertDailySnapshot(h, "2026-12-05", mk("2026-12-05", 0.6).cells, 3);
+  h = B.upsertDailySnapshot(h, "2026-12-05", mk("2026-12-05", 0.7).cells, 3); // same-day replace, latest wins
+  assert.equal(h.length, 2);
+  assert.equal(h[1].cells["EUR/USD"]["70%+"][0], 0.7);
+  h = B.upsertDailySnapshot(h, "2026-12-06", mk("2026-12-06", 0.8).cells, 3);
+  h = B.upsertDailySnapshot(h, "2026-12-07", mk("2026-12-07", 0.9).cells, 3); // cap=3 drops oldest
+  assert.equal(h.length, 3);
+  assert.equal(h[0].date, "2026-12-05");
+});
+
+test("gate history: delta vs lookback snapshot", () => {
+  const mk = (date, r) => ({ date, cells: { "EUR/USD": { "70%+": [r, 10] } } });
+  const h = [mk("2026-11-28", 0.5), mk("2026-12-01", 0.55), mk("2026-12-06", 0.62)];
+  const d = B.gateDelta(h, "2026-12-06", "EUR/USD", "70%+", 7);
+  // target = 2026-11-29; latest snapshot <= target is 2026-11-28 (0.5) → delta 0.12
+  assert.ok(d && Math.abs(d.delta - 0.12) < 1e-9);
+  assert.equal(d.pastDate, "2026-11-28");
+  assert.equal(d.pastRate, 0.5);
+  assert.equal(B.gateDelta(h, "2026-11-28", "EUR/USD", "70%+", 7), null); // no past snapshot
+  assert.equal(B.gateDelta(h, "2026-12-06", "EUR/USD", "60–69%", 7), null); // band missing
+  assert.equal(B.gateDelta([mk("2026-12-06", null)], "2026-12-06", "EUR/USD", "70%+", 7), null); // unmeasured rate
+});
