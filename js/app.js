@@ -137,7 +137,15 @@
     const aiBit = r.ai && r.ai.action
       ? `<div class="sig-lv"><span>🤝 AI ensemble (vision)</span><b>${esc(r.ai.action)} ${r.ai.confidence != null ? "· " + esc(r.ai.confidence) + "%" : ""} · ${r.ai.status === "agree" ? "🤝 agreed" : r.ai.status === "dissent" ? "⚔️ dissented" : r.ai.status === "partial" ? "➖ partial" : esc(String(r.ai.status || ""))} <i class="muted">unmeasured opinion</i></b></div>` +
       (r.ai.entry != null || r.ai.stopLoss != null || r.ai.takeProfit != null
-        ? `<div class="muted small">📌 AI plan (approx, from chart): entry ${esc(String(r.ai.entry ?? "—"))} · stop ${esc(String(r.ai.stopLoss ?? "—"))} · target ${esc(String(r.ai.takeProfit ?? "—"))}</div>` : "")
+        ? `<div class="muted small">📌 AI plan (approx, from chart): entry ${esc(String(r.ai.entry ?? "—"))} · stop ${esc(String(r.ai.stopLoss ?? "—"))} · target ${esc(String(r.ai.takeProfit ?? "—"))}</div>`
+          + (() => {
+            if (r.action === "HOLD") return "";
+            const ds = [["entry", planDistPips(r.entry, r.ai.entry, r.pair)], ["stop", planDistPips(r.stop, r.ai.stopLoss, r.pair)], ["target", planDistPips(r.tp1, r.ai.takeProfit, r.pair)]].filter(x => x[1] != null);
+            if (!ds.length) return "";
+            const avg = ds.reduce((s, x) => s + x[1], 0) / ds.length;
+            return `<div class="muted small">⚖️ Plan distance (Imperium vs AI): ${ds.map(x => `${x[0]} ${x[1].toFixed(1)} pips`).join(" · ")} · avg <b>${avg.toFixed(1)} pips</b></div>`;
+          })()
+        : "")
       : "";
     return `<div class="sig-detail-head"><span class="${actCls}"><b>${esc(r.action)}</b></span><span class="muted">${metaBits}</span></div>` +
       (levels ? `<div class="sig-levels">${levels}</div>` : "") +
@@ -530,6 +538,16 @@
     return pips + " pips";
   }
 
+  /* Distance between two price levels in the app's pip unit (same convention
+   * as pipNote), or null when either level or the pair is unreadable. */
+  function planDistPips(a, b, pk) {
+    const na = parseFloat(a), nb = parseFloat(b);
+    if (!isFinite(na) || !isFinite(nb) || !pk) return null;
+    const dec = F.pipSize ? F.pipSize(String(pk).toUpperCase().replace("/", "")) : 4;
+    const pips = Math.abs(na - nb) / Math.pow(10, -dec);
+    return isFinite(pips) ? pips : null;
+  }
+
   /* Tier 2b ensemble — when an AI key exists and auto-ensemble is on, every
    * analysis gets one automatic vision read. Its AGREE/DISSENT status is shown
    * in the AI card and stored with the signal record. Unmeasured by design:
@@ -675,6 +693,33 @@
       </div>
       ${aiRR ? `<div class="muted small">Implied R:R of the AI plan ≈ 1:${esc(aiRR)}</div>` : ""}
       <div class="muted small">These are the vision model's unmeasured estimates from the picture — not calibrated levels. Imperium's measured entry/stop/targets remain the recommendation to act on.</div>` : "";
+    /* Side-by-side plan comparison: Imperium (measured) vs AI (unmeasured),
+     * with per-level distance in pips and an overall alignment readout. */
+    const cmpBit = (() => {
+      const p = r && r.plan;
+      if (!p || !r.action || r.action === "HOLD" || v.action === "HOLD") return "";
+      const num = x => { const n = parseFloat(x); return isFinite(n) ? n : null; };
+      const pk = (lastMeta && (lastMeta.pair || lastMeta.assumedPairKey)) || "";
+      const dec = pk && F.pipSize ? F.pipSize(String(pk).toUpperCase().replace("/", "")) : 4;
+      const unit = Math.pow(10, -dec);
+      const rows = []; let sum = 0, cnt = 0;
+      [["Entry", p.entry, v.entry], ["Stop loss", p.stop, v.stopLoss], ["Take profit", p.tp1, v.takeProfit]].forEach(([k, a, b]) => {
+        const na = num(a), nb = num(b);
+        if (na == null || nb == null) return;
+        const d = Math.abs(na - nb) / unit;
+        const cls = d <= 10 ? "chg-pos" : d >= 40 ? "chg-neg" : "";
+        rows.push(`<tr><td>${esc(k)}</td><td>${na.toFixed(dec)}</td><td>${nb.toFixed(dec)}</td><td class="${cls}">${d.toFixed(1)} pips</td></tr>`);
+        sum += d; cnt++;
+      });
+      if (!rows.length) return "";
+      const avg = sum / cnt;
+      const verdict = avg <= 10 ? "🤝 plans broadly aligned" : avg <= 40 ? "➖ plans moderately apart" : "⚔️ plans diverge — let the Backtest Lab's measured history adjudicate";
+      const dirNote = v.action !== r.action ? " · directions differ, so distances are informational only" : "";
+      return `
+      <div class="box-label" style="margin-top:10px">⚖️ Plan comparison — Imperium (measured) vs AI (unmeasured)</div>
+      <div class="table-wrap"><table class="table" style="margin:6px 0"><thead><tr><th>Level</th><th>Imperium</th><th>AI</th><th>Distance</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>
+      <div class="muted small">Average distance: <b>${avg.toFixed(1)} pips</b> — ${verdict}${dirNote}</div>`;
+    })();
     $("aiOpinion").innerHTML = `
       <div class="box-label">🤖 AI second opinion — independent read by ${esc(v.model)} (${esc(v.provider)})</div>
       <div class="sig-levels" style="margin:8px 0">
@@ -686,6 +731,7 @@
       ${v.fallback ? `<div class="muted small" style="margin-top:6px">⏱️ The primary vision model timed out — this read was completed automatically with the faster ${esc(v.model)}.</div>` : ""}
       ${v.summary ? `<div style="margin-top:8px" class="small">${esc(v.summary)}</div>` : ""}
       ${planBit}
+      ${cmpBit}
       ${(v.support != null || v.resistance != null) ? `<div class="muted small" style="margin-top:6px">Model's levels — support: ${lv(v.support)} · resistance: ${lv(v.resistance)}</div>` : ""}
       ${v.risks.length ? `<div class="muted small" style="margin-top:6px">⚠️ Model-flagged risks: ${v.risks.map(x => esc(x)).join(" · ")}</div>` : ""}
       <div class="muted small" style="margin-top:8px">⚖️ Honest label: this is an <b>unmeasured</b> second opinion — AI reads cannot be backtested the way Imperium's own signals can. Use it to challenge the measured verdict, not to replace it. When the two disagree, the tiebreaker is the Backtest Lab's measured history for that pair.</div>`;
