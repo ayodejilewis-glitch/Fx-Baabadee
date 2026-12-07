@@ -127,3 +127,24 @@ test("aivision: default Gemini model is the fast lite id with a fallback chain (
   assert.equal(AV.PROVIDERS.gemini.fastModel, "gemini-3.5-flash-lite");
   assert.equal(AV.PROVIDERS.mistral.fastModel, undefined);
 });
+
+test("parseVerdict: AI trade plan (entry/stopLoss/takeProfit) extracted, R:R-valid numbers kept", () => {
+  const v = AV.parseVerdict('{"action":"BUY","confidence":64,"entry":1.0845,"stopLoss":1.0800,"takeProfit":1.0920,"support":null,"resistance":1.0960}');
+  assert.equal(v.action, "BUY");
+  assert.equal(v.entry, 1.0845);
+  assert.equal(v.stopLoss, 1.0800);
+  assert.equal(v.takeProfit, 1.0920);
+});
+
+test("parseVerdict: missing/non-numeric plan fields become null (HOLD shape)", () => {
+  const v = AV.parseVerdict('{"action":"HOLD","confidence":40,"entry":null,"stopLoss":"n/a","takeProfit":null}');
+  assert.equal(v.entry, null);
+  assert.equal(v.stopLoss, null);
+  assert.equal(v.takeProfit, null);
+});
+
+test("PROMPT asks the model for its own entry/stop/target, independent and null on HOLD", () => {
+  assert.ok(/"entry".*"stopLoss".*"takeProfit"/.test(AV.PROMPT.replace(/\\"/g, '"')));
+  assert.ok(/independent of any other system/i.test(AV.PROMPT));
+  assert.ok(/set entry, stopLoss and takeProfit to null/i.test(AV.PROMPT));
+});

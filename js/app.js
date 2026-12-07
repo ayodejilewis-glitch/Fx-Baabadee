@@ -135,7 +135,9 @@
       esc(r.pair) || ""
     ].filter(Boolean).join(" · ");
     const aiBit = r.ai && r.ai.action
-      ? `<div class="sig-lv"><span>🤝 AI ensemble (vision)</span><b>${esc(r.ai.action)} ${r.ai.confidence != null ? "· " + esc(r.ai.confidence) + "%" : ""} · ${r.ai.status === "agree" ? "🤝 agreed" : r.ai.status === "dissent" ? "⚔️ dissented" : r.ai.status === "partial" ? "➖ partial" : esc(String(r.ai.status || ""))} <i class="muted">unmeasured opinion</i></b></div>`
+      ? `<div class="sig-lv"><span>🤝 AI ensemble (vision)</span><b>${esc(r.ai.action)} ${r.ai.confidence != null ? "· " + esc(r.ai.confidence) + "%" : ""} · ${r.ai.status === "agree" ? "🤝 agreed" : r.ai.status === "dissent" ? "⚔️ dissented" : r.ai.status === "partial" ? "➖ partial" : esc(String(r.ai.status || ""))} <i class="muted">unmeasured opinion</i></b></div>` +
+      (r.ai.entry != null || r.ai.stopLoss != null || r.ai.takeProfit != null
+        ? `<div class="muted small">📌 AI plan (approx, from chart): entry ${esc(String(r.ai.entry ?? "—"))} · stop ${esc(String(r.ai.stopLoss ?? "—"))} · target ${esc(String(r.ai.takeProfit ?? "—"))}</div>` : "")
       : "";
     return `<div class="sig-detail-head"><span class="${actCls}"><b>${esc(r.action)}</b></span><span class="muted">${metaBits}</span></div>` +
       (levels ? `<div class="sig-levels">${levels}</div>` : "") +
@@ -552,7 +554,7 @@
     AV.analyzeImage(uploadedImg.src, meta).then(v => {
       v.status = AV.ensembleStatus(r.action, v);
       renderAIOpinion(v, r);
-      try { J.updateSignal(Date.now(), { ai: { action: v.action, confidence: v.confidence, status: v.status.status } }); } catch (e) {}
+      try { J.updateSignal(Date.now(), { ai: { action: v.action, confidence: v.confidence, status: v.status.status, entry: v.entry, stopLoss: v.stopLoss, takeProfit: v.takeProfit } }); } catch (e) {}
       try { out.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (_) {}
     }).catch(e => {
       out.innerHTML = `<div class="risk-note">⚠️ AI ensemble read failed: ${esc(e.message)} — the measured verdict stands unchanged.</div>`;
@@ -631,7 +633,7 @@
         const v = await AV.analyzeImage(uploadedImg.src, lastMeta);
         v.status = AV.ensembleStatus(lastResult.action, v);
         renderAIOpinion(v, lastResult);
-        try { J.updateSignal(Date.now(), { ai: { action: v.action, confidence: v.confidence, status: v.status.status } }); } catch (e2) {}
+        try { J.updateSignal(Date.now(), { ai: { action: v.action, confidence: v.confidence, status: v.status.status, entry: v.entry, stopLoss: v.stopLoss, takeProfit: v.takeProfit } }); } catch (e2) {}
         try { out.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (_) {}
       } catch (e) {
         out.innerHTML = `<div class="risk-note">⚠️ AI second opinion failed: ${esc(e.message)}</div>`;
@@ -655,6 +657,24 @@
       : (agree ? "✅ AGREES with Imperium's verdict" : (r.action === "HOLD" || v.action === "HOLD" ? "⚠️ PARTIAL DISAGREEMENT with Imperium's verdict" : "❌ DISAGREES with Imperium's verdict"));
     const agreeCls = st ? (st.status === "agree" ? "res-win" : st.status === "partial" ? "" : "res-loss") : (agree ? "res-win" : "res-loss");
     const lv = x => x == null ? "—" : esc(String(x));
+    // The AI's own approximate trade plan (read from the chart's price axis) —
+    // rendered separately from Imperium's measured entry/stop/targets.
+    const hasAiPlan = v.entry != null || v.stopLoss != null || v.takeProfit != null;
+    let aiRR = null;
+    if (v.entry != null && v.stopLoss != null && v.takeProfit != null) {
+      const risk = v.action === "SELL" ? v.stopLoss - v.entry : v.entry - v.stopLoss;
+      const reward = v.action === "SELL" ? v.entry - v.takeProfit : v.takeProfit - v.entry;
+      if (risk > 0 && reward > 0) aiRR = (reward / risk).toFixed(2);
+    }
+    const planBit = hasAiPlan && v.action !== "HOLD" ? `
+      <div class="box-label" style="margin-top:10px">📋 AI's own trade plan — approximate levels read from the chart's price axis (independent of Imperium's entry/stop/targets)</div>
+      <div class="sig-levels" style="margin:6px 0">
+        <div class="sig-lv"><span>AI entry</span><b>${lv(v.entry)}</b></div>
+        <div class="sig-lv"><span>AI stop loss</span><b>${lv(v.stopLoss)}</b></div>
+        <div class="sig-lv"><span>AI take profit</span><b>${lv(v.takeProfit)}</b></div>
+      </div>
+      ${aiRR ? `<div class="muted small">Implied R:R of the AI plan ≈ 1:${esc(aiRR)}</div>` : ""}
+      <div class="muted small">These are the vision model's unmeasured estimates from the picture — not calibrated levels. Imperium's measured entry/stop/targets remain the recommendation to act on.</div>` : "";
     $("aiOpinion").innerHTML = `
       <div class="box-label">🤖 AI second opinion — independent read by ${esc(v.model)} (${esc(v.provider)})</div>
       <div class="sig-levels" style="margin:8px 0">
@@ -665,6 +685,7 @@
       ${v.patterns.length ? `<div class="muted small">🗮 Patterns the model sees: ${v.patterns.map(p => esc(p)).join(" · ")}</div>` : ""}
       ${v.fallback ? `<div class="muted small" style="margin-top:6px">⏱️ The primary vision model timed out — this read was completed automatically with the faster ${esc(v.model)}.</div>` : ""}
       ${v.summary ? `<div style="margin-top:8px" class="small">${esc(v.summary)}</div>` : ""}
+      ${planBit}
       ${(v.support != null || v.resistance != null) ? `<div class="muted small" style="margin-top:6px">Model's levels — support: ${lv(v.support)} · resistance: ${lv(v.resistance)}</div>` : ""}
       ${v.risks.length ? `<div class="muted small" style="margin-top:6px">⚠️ Model-flagged risks: ${v.risks.map(x => esc(x)).join(" · ")}</div>` : ""}
       <div class="muted small" style="margin-top:8px">⚖️ Honest label: this is an <b>unmeasured</b> second opinion — AI reads cannot be backtested the way Imperium's own signals can. Use it to challenge the measured verdict, not to replace it. When the two disagree, the tiebreaker is the Backtest Lab's measured history for that pair.</div>`;

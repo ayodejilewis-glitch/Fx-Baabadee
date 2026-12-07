@@ -104,9 +104,12 @@
     "Reply with STRICT JSON only, no markdown, in exactly this shape:",
     '{"action":"BUY|SELL|HOLD","confidence":<0-100 integer>,"patterns":["<named pattern>", "..."],',
     '"summary":"<2-3 sentences: what the chart shows and why this action>",',
+    '"entry":<number or null>,"stopLoss":<number or null>,"takeProfit":<number or null>,',
     '"support":<number or null>,"resistance":<number or null>,"risks":["<short risk>", "..."]}',
     "Rules: HOLD is a valid answer for unclear charts. Confidence reflects chart clarity, not certainty.",
-    "If price-axis labels are readable, use them for support/resistance; otherwise use null."
+    "If price-axis labels are readable, use them for support/resistance; otherwise use null.",
+    "If the action is BUY or SELL and the price axis is readable, ALSO propose YOUR OWN approximate trade plan, independent of any other system: entry near the current price (or a better level the structure offers), stop loss just beyond the level that invalidates the idea, and one take profit at the nearest opposing structure. Read all three from the chart's price axis; use null where unreadable.",
+    "If the action is HOLD, set entry, stopLoss and takeProfit to null."
   ].join(" ");
 
   async function fetchJSON(url, opts, timeoutMs) {
@@ -159,8 +162,14 @@
     let conf = Number(v.confidence);
     if (!isFinite(conf)) conf = 50;
     conf = Math.max(0, Math.min(100, Math.round(conf)));
+    const num = x => x == null || !isFinite(Number(x)) ? null : Number(x);
     return {
       action, confidence: conf,
+      // The model's own approximate trade plan, read from the chart's price axis
+      // (independent of Imperium's measured entry/stop/targets).
+      entry: num(v.entry),
+      stopLoss: num(v.stopLoss),
+      takeProfit: num(v.takeProfit),
       patterns: Array.isArray(v.patterns) ? v.patterns.map(String).slice(0, 6) : [],
       summary: String(v.summary || "").slice(0, 900),
       support: v.support == null || !isFinite(Number(v.support)) ? null : Number(v.support),
