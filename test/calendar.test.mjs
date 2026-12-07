@@ -140,12 +140,15 @@ test("getEvents period 'lastweek' and 'past30' reach into archived past events",
   globalThis.localStorage = fakeLS;
   try {
     C.clearArchive();
-    const now = new Date(2026, 11, 5, 12, 0); // Saturday Dec 5 2026 local
+    // Anchor test events to the REAL current week so the test is date-proof:
+    // monday = start of the current Mon-Sun week window used by periodBounds.
+    const monday = C.periodBounds("week", new Date())[0];
+    const at = d => new Date(d.getTime());
     C.mergeArchive([
-      { title: "Old release", currency: "USD", date: new Date(2026, 10, 24, 13, 30), impact: "High", forecast: "1", previous: "2" },
-      { title: "Last-week release", currency: "EUR", date: new Date(2026, 10, 26, 13, 30), impact: "High", forecast: "1", previous: "2" },
-      { title: "This-week release", currency: "USD", date: new Date(2026, 11, 4, 13, 30), impact: "Medium", forecast: "1", previous: "2" },
-      { title: "Future release", currency: "USD", date: new Date(2026, 11, 20, 13, 30), impact: "Low", forecast: "1", previous: "2" }
+      { title: "Old release", currency: "USD", date: at(new Date(monday.getTime() - 20 * 864e5)), impact: "High", forecast: "1", previous: "2" },
+      { title: "Last-week release", currency: "EUR", date: at(new Date(monday.getTime() - 3.5 * 864e5)), impact: "High", forecast: "1", previous: "2" },
+      { title: "This-week release", currency: "USD", date: at(new Date(monday.getTime() + 60000)), impact: "Medium", forecast: "1", previous: "2" },
+      { title: "Future release", currency: "USD", date: at(new Date(monday.getTime() + 15 * 864e5)), impact: "Low", forecast: "1", previous: "2" }
     ]);
     const lw = C.getEvents({ period: "lastweek" });
     assert.ok(lw.some(e => e.title === "Last-week release"), "last week event found");

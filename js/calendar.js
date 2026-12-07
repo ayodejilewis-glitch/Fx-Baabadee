@@ -91,6 +91,40 @@
     } finally { if (timer) clearTimeout(timer); }
   }
 
+  /* Transport chain per feed file. The ForexFactory endpoint sends no CORS
+   * header and rate-limits aggressively, so browser fetches usually fail;
+   * allorigins.win is a CORS pass-through that echoes the requesting origin.
+   * Direct stays first so Node/tests (and any future CORS-enabled endpoint)
+   * skip the proxy. */
+  const PROXIES = [
+    u => u,
+    u => "https://api.allorigins.win/raw?url=" + encodeURIComponent(u),
+    u => "https://api.allorigins.win/get?url=" + encodeURIComponent(u),
+    u => "https://r.jina.ai/" + u
+  ];
+  async function fetchFFFile(name) {
+    const url = `${FF_BASE}/ff_calendar_${name}.json`;
+    let lastErr = null;
+    for (const wrap of PROXIES) {
+      try {
+        let txt = null;
+        if (/r\.jina\.ai/.test(wrap(url))) {
+          // r.jina.ai returns the body as text/markdown; the JSON feed passes through raw
+          const r = await fetch(wrap(url), { cache: "no-store" });
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          txt = await r.text();
+          var j = JSON.parse(txt);
+        } else {
+          var j = await fetchJSON(wrap(url), 15000);
+        }
+        if (j && typeof j.contents === "string") j = JSON.parse(j.contents); // allorigins envelope
+        if (!Array.isArray(j) || !j.length) throw new Error("payload not a non-empty array");
+        return j;
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error("all transports failed");
+  }
+
   function parseFF(item) {
     const impactMap = { High: "High", Medium: "Medium", Low: "Low", Holiday: "Low" };
     return {
@@ -160,23 +194,57 @@
     return out.sort((a, b) => a.date - b.date);
   }
 
-  async function refresh() {
+  /* Last successful live feed, cached locally (7-day validity). Upstream rate
+   * limits and outages then degrade gracefully: live -> cache -> curated. */
+  const FEED_KEY = "fxlens_cal_feed_v1";
+  function loadFeedCache() {
+    try {
+      const c = JSON.parse(localStorage.getItem(FEED_KEY));
+      if (c && Array.isArray(c.events) && c.events.length >= 10) return c;
+    } catch (e) {}
+    return null;
+  }
+  function saveFeedCache(evs) {
+    try {
+      localStorage.setItem(FEED_KEY, JSON.stringify({ t: Date.now(), events: evs.slice(0, 900).map(e => Object.assign({}, e, { date: new Date(e.date).toISOString() })) }));
+    } catch (e) { /* storage full or unavailable */ }
+  }
+
+  async function refresh(force) {
     const now = new Date();
+    // Cache-first: the upstream rate-limits hard, so a fresh local feed (<6h)
+    // is reused without touching the network. Refresh button forces a fetch.
+    if (!force) {
+      const fresh = loadFeedCache();
+      if (fresh && Date.now() - fresh.t < 6 * 3600e3) {
+        events = fresh.events.map(normalizeEvent).sort((x, y) => x.date - y.date);
+        mode = "cache"; fetchedAt = new Date(fresh.t);
+        return events;
+      }
+    }
     try {
       const settled = await Promise.allSettled([
-        fetchJSON(`${FF_BASE}/ff_calendar_thisweek.json`),
-        fetchJSON(`${FF_BASE}/ff_calendar_nextweek.json`),
-        fetchJSON(`${FF_BASE}/ff_calendar_lastweek.json`)
+        fetchFFFile("thisweek"),
+        fetchFFFile("nextweek"),
+        fetchFFFile("lastweek")
       ]);
       const raw = [].concat(...settled.map(r => r.status === "fulfilled" && Array.isArray(r.value) ? r.value : []));
       if (raw.length >= 10) {
         events = raw.map(parseFF).filter(e => !isNaN(e.date)).sort((x, y) => x.date - y.date);
         mode = "live"; fetchedAt = new Date();
+        saveFeedCache(events);
         mergeArchive(events);
         return events;
       }
       throw new Error("feed too small");
     } catch (e) {
+      const cached = loadFeedCache();
+      if (cached && Date.now() - cached.t < 7 * 864e5) {
+        events = cached.events.map(normalizeEvent).sort((x, y) => x.date - y.date);
+        mode = "cache"; fetchedAt = new Date(cached.t);
+        mergeArchive(events);
+        return events;
+      }
       events = curatedEvents(now);
       mode = "curated"; fetchedAt = new Date();
       mergeArchive(events);

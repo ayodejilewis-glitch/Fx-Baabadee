@@ -1181,7 +1181,10 @@
     const nowMs = Date.now();
     const rows = CAL.getEvents({ impact, currency: ccy, period }).slice(0, 60);
     const pastCount = rows.filter(e => e.date < nowMs).length;
-    $("calSource").textContent = (mode === "live" ? "🟢 live · ForexFactory weekly feed" : "🟠 curated schedule (live feed unreachable)") + " · " + rows.length + " event" + (rows.length === 1 ? "" : "s") + " in range" + (pastCount ? " · " + pastCount + " past" : "");
+const modeTxt = mode === "live" ? "🟢 live · ForexFactory weekly feed"
+      : mode === "cache" ? "🟡 cached ForexFactory feed (live fetch rate-limited — data still comprehensive)"
+      : "🟠 curated fallback schedule (live feed unreachable)";
+    $("calSource").textContent = modeTxt + " · " + rows.length + " event" + (rows.length === 1 ? "" : "s") + " in range" + (pastCount ? " · " + pastCount + " past" : "");
     $("calTable").querySelector("tbody").innerHTML = rows.length ? rows.map((e, i) => {
       const a = CAL.analyzeEvent(e);
       const approx = e.approx ? " ≈" : "";
@@ -1546,7 +1549,7 @@
     $("calImpact").addEventListener("change", renderCalendar);
     $("calCurrency").addEventListener("change", renderCalendar);
     if ($("calPeriod")) $("calPeriod").addEventListener("change", renderCalendar);
-    $("btnCalRefresh").addEventListener("click", async () => { toast("Refreshing calendar…"); await CAL.refresh(); renderCalendar(); });
+    $("btnCalRefresh").addEventListener("click", async () => { toast("Refreshing calendar…"); await CAL.refresh(true); renderCalendar(); });
   }
 
   /* ---------------- boot ---------------- */
