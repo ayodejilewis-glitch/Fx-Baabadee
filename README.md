@@ -2,7 +2,7 @@
 
 [![GitHub Pages deploy](https://github.com/ayodejilewis-glitch/Fx-Baabadee/actions/workflows/pages/pages-build-deployment/badge.svg)](https://github.com/ayodejilewis-glitch/Fx-Baabadee/actions/workflows/pages/pages-build-deployment)
 [![Live site](https://img.shields.io/website?url=https%3A%2F%2Fayodejilewis-glitch.github.io%2FFx-Baabadee%2F&label=live%20site&logo=github)](https://ayodejilewis-glitch.github.io/Fx-Baabadee/)
-[![Tests](https://img.shields.io/badge/tests-180%2F180%20passing-brightgreen)](test/)
+[![Tests](https://img.shields.io/badge/tests-181%2F181%20passing-brightgreen)](test/)
 
 **Badges:** 🚀 **GitHub Pages deploy** — status of the latest automatic site deployment (every push to `main` rebuilds the site) · 🌐 **Live site** — whether the public app URL is up (click to open it) · ✅ **Tests** — the Node test suite covering the chart-vision analyzer, extraction, backtest engine, events, intraday adapters, AI-vision adapters, calendar, timeframes, market hours and chat engine.
 
@@ -20,7 +20,7 @@ A self-contained forex analysis web app — upload a chart screenshot and get an
 | **📡 Data Sources** | Daily resolution works with **no key at all** (ECB reference rates via Frankfurter). **BIS policy rates** (stats.bis.org, key-less) power the carry-context line in the verdict narrative. Optional free **Twelve Data** (~800 req/day, recommended) or **Alpha Vantage** (~25 req/day) keys unlock true intraday OHLC for the Backtest Lab — keys live only in your browser's localStorage. |
 | **🧠 Confidence Calibration** | The live verdict card shows a 🎯 calibrated-odds note: what that confidence band *measurably delivered* on that pair's recent history (e.g. "EUR/USD 60–69% band: calls were directionally right 78% of the time — underconfident"). Cached 24h per pair; Bayesian-smoothed so small samples can't overclaim. |
 | **🤖 AI Second Opinion** | An optional multimodal vision model (Google **Gemini Flash** (free tier), Mistral **Ministral 3 (14B)** — paid — or OpenAI gpt-4o-mini) reads your chart independently and is shown as a **separate, clearly-labeled unmeasured** card. With a key saved, the **🤝 AI ensemble** runs automatically on every analysis (one API call per run, toggleable): a deterministic AGREE / DISSENT / PARTIAL status is shown on the AI card and stored with the signal-history record — it labels consensus for your review, it never changes or vetoes the measured verdict (AI reads cannot be backtested the way Imperium's own signals can). |
-| **📅 Economic Calendar** | Upcoming releases (~100/week — all currencies, all impact levels) from the ForexFactory weekly feed fetched over a multi-transport chain (direct → two CORS mirrors → text proxy, cached 6h locally so the rate-limited upstream is hammered minimally; graceful live → cache → curated degradation) plus a curated archive (official FOMC/ECB schedules 2024–2026, NFP first-Fridays), period filters (yesterday / today / this week / next week / last week / past 30 days / this month / all), impact & currency filters, **past-event review** with a persistent localStorage archive, countdowns, a 24h volatility risk advisory and an expert brief on every event. Integrated into the live pipeline via the 3-day pre-event veto. |
+| **📅 Economic Calendar** | Upcoming releases (~100/week — all currencies, all impact levels) from the ForexFactory weekly feed fetched over a multi-transport chain (direct → two CORS mirrors → r.jina.ai text proxy with markdown-wrapper parsing, cached 6h locally so the rate-limited upstream is hammered minimally; graceful live → cache → curated degradation) plus a **198-event curated fallback** across all 9 currencies (official FOMC/ECB/BoE/BoJ/RBA/BoC/SNB schedules, NFP/ADP/claims, flash PMIs, ZEW/Ifo, CPIs, GDP, retail sales, weekly EIA crude & Baker Hughes rig counts, China PMIs) — so even the worst-case offline schedule is ForexFactory-scale, period filters (yesterday / today / this week / next week / last week / past 30 days / this month / all), impact & currency filters, **past-event review** with a persistent localStorage archive, countdowns, a 24h volatility risk advisory and an expert brief on every event. Integrated into the live pipeline via the 3-day pre-event veto. |
 | **📈 Live Feeds** | Live reference rates for 10 major pairs & crosses (Frankfurter → open.er-api.com fallback) with selectable sparkline ranges, auto-refresh, an **FX market-hours gate** (honest "market closed" banner Fri 5pm → Sun 5pm ET) and a **Crypto · 24/7 card** (BTC/ETH) for weekend coverage. |
 | **💬 AI Assistant** | Interactive chat: `"analyze GBPJPY"`, `"convert 500 usd to eur"`, `"position size 10000 risk 1 entry 1.0850 stop 1.0800"`, `"market sessions"`, `"my stats"`, `"explain confidence"`, `"this week's events"` — with quick-reply chips. |
 | **🧰 Trading Tools** | Position size calculator (live pip values), pip value & P/L calculator, risk:reward evaluator, currency converter, live market-sessions clock. |
@@ -103,11 +103,11 @@ js/intraday.js      Twelve Data / Alpha Vantage OHLC adapters (key in browser)
 js/backtest.js      self-backtesting engine (signal replay, adaptive targets, calibration)
 js/aivision.js      Mistral Ministral 3 / OpenAI vision second-opinion adapters (key in browser)
 js/app.js           views, rendering, events, lab cards
-test/               Node-based unit tests (14 files, 180 tests)
+test/               Node-based unit tests (14 files, 181 tests)
 ```
 
 ## Run tests
 
 ```bash
-node --test        # 180 tests across 14 files
+node --test        # 181 tests across 14 files
 ```

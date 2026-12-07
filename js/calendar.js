@@ -20,7 +20,22 @@
 
   // Official decision dates (UTC): FOMC 14:00 ET ≈ 19:00 UTC; ECB 14:15 CET ≈ 13:15 UTC.
   const FOMC_2026 = ["2026-01-28", "2026-03-18", "2026-04-29", "2026-06-17", "2026-07-29", "2026-09-16", "2026-10-28", "2026-12-09"];
+  // 2027 FOMC meetings are the published tentative schedule (approx).
+  const FOMC_2027 = ["2027-01-27", "2027-03-17", "2027-04-28", "2027-06-16", "2027-07-28", "2027-09-15", "2027-10-27", "2027-12-08"];
   const ECB_DATES = ["2026-12-17", "2027-02-04", "2027-03-18", "2027-04-29", "2027-06-10", "2027-07-22", "2027-09-09", "2027-10-28", "2027-12-16"];
+  // Other central banks: scheduled decision dates (approx — verify exact times).
+  const BOE_DATES = ["2026-12-17", "2027-02-04", "2027-03-18", "2027-05-06", "2027-06-17", "2027-08-05", "2027-09-16", "2027-11-04", "2027-12-16"];
+  const BOJ_DATES = ["2026-12-18", "2027-01-27", "2027-03-19", "2027-05-01", "2027-06-17", "2027-07-30", "2027-09-17", "2027-10-28", "2027-12-17"];
+  const RBA_DATES = ["2026-12-08", "2027-02-02", "2027-03-16", "2027-05-04", "2027-06-15", "2027-08-10", "2027-09-28", "2027-11-02", "2027-12-07"];
+  const BOC_DATES = ["2026-12-09", "2027-01-27", "2027-03-10", "2027-04-14", "2027-06-02", "2027-07-14", "2027-09-08", "2027-10-27", "2027-12-08"];
+  const SNB_DATES = ["2026-12-10", "2027-03-18", "2027-06-17", "2027-09-23", "2027-12-09"];
+
+  function bankDates(dates, isoTime) {
+    // Zero-pad the hour: "T3:00:00Z" is an Invalid Date in strict ISO parsing.
+    const parts = isoTime.split(":");
+    const t = [String(Number(parts[0])).padStart(2, "0"), parts[1] || "00", parts[2] || "00"].join(":");
+    return dates.map(s => new Date(s + "T" + t));
+  }
 
   function nthWeekdayOfMonth(year, month, weekday, n) {
     const d = new Date(Date.UTC(year, month, 1));
@@ -55,26 +70,94 @@
         push(atUTC(nfp, 13, 30), "USD", "Non-Farm Employment Change (NFP)", "High", true);
         push(atUTC(nfp, 13, 30), "USD", "Unemployment Rate (US)", "High", true);
         push(atUTC(nfp, 13, 30), "USD", "Average Hourly Earnings m/m", "High", true);
+        // ADP prints two days before NFP (Wednesday of NFP week).
+        const adp = new Date(nfp); adp.setUTCDate(adp.getUTCDate() - 2);
+        push(atUTC(adp, 13, 15), "USD", "ADP Employment Change", "Medium", true);
+        push(atUTC(nfp, 13, 30), "CAD", "Employment Change (Canada)", "High", true);
+        push(atUTC(nfp, 13, 30), "CAD", "Unemployment Rate (Canada)", "High", true);
       }
       push(atUTC(aroundDay(y, m, 10, 3), 13, 30), "USD", "CPI y/y (US inflation)", "High", true);
       push(atUTC(aroundDay(y, m, 12, 4), 13, 30), "USD", "US Retail Sales m/m", "Medium", true);
       push(atUTC(aroundDay(y, m, 26, 5), 13, 30), "USD", "Core PCE Price Index y/y", "High", true);
+      push(atUTC(aroundDay(y, m, 17, 2), 13, 30), "USD", "Housing Starts", "Medium", true);
+      push(atUTC(aroundDay(y, m, 5, 4), 13, 30), "USD", "Trade Balance (US)", "Low", true);
+      push(atUTC(aroundDay(y, m, 5, 2), 15, 0), "USD", "JOLTS Job Openings", "Low", true);
+      push(atUTC(aroundDay(y, m, 28, 5), 14, 45), "USD", "Chicago PMI", "Low", true);
       // weekly claims: all Thursdays of the month
       for (let day = 1; day <= 31; day++) {
         const d = new Date(Date.UTC(y, m, day));
         if (d.getUTCMonth() !== m) break;
         if (d.getUTCDay() === 4) push(atUTC(d, 13, 30), "USD", "Unemployment Claims (weekly)", "Low", true);
       }
+      // EIA crude inventories: all Wednesdays; rig count: all Fridays
+      for (let day = 1; day <= 31; day++) {
+        const d = new Date(Date.UTC(y, m, day));
+        if (d.getUTCMonth() !== m) break;
+        if (d.getUTCDay() === 3) push(atUTC(d, 15, 30), "USD", "EIA Crude Oil Inventories (weekly)", "Low", true);
+        if (d.getUTCDay() === 5) push(atUTC(d, 18, 0), "USD", "Baker Hughes Rig Count (weekly)", "Low", true);
+      }
       push(atUTC(aroundDay(y, m, 1, 2), 15, 0), "USD", "ISM Manufacturing PMI", "Medium", true);
       push(atUTC(aroundDay(y, m, 3, 4), 15, 0), "USD", "ISM Services PMI", "Medium", true);
+
+      /* --- EUR --- */
+      push(atUTC(aroundDay(y, m, 1, 1), 9, 0), "EUR", "German/EU Flash Manufacturing PMI", "Medium", true);
+      push(atUTC(aroundDay(y, m, 3, 3), 9, 0), "EUR", "German/EU Flash Services PMI", "Medium", true);
+      push(atUTC(aroundDay(y, m, 15, 2), 10, 0), "EUR", "German ZEW Economic Sentiment", "Medium", true);
+      push(atUTC(aroundDay(y, m, 24, 1), 9, 0), "EUR", "German Ifo Business Climate", "Medium", true);
+      push(atUTC(aroundDay(y, m, 27, 5), 10, 0), "EUR", "Eurozone CPI Flash Estimate y/y", "High", true);
+      push(atUTC(aroundDay(y, m, 5, 4), 7, 0), "EUR", "German Factory Orders m/m", "Low", true);
+
+      /* --- GBP --- */
+      push(atUTC(aroundDay(y, m, 15, 3), 7, 0), "GBP", "CPI y/y (UK inflation)", "High", true);
+      push(atUTC(aroundDay(y, m, 12, 4), 7, 0), "GBP", "GDP m/m (UK)", "Medium", true);
+      push(atUTC(aroundDay(y, m, 19, 5), 7, 0), "GBP", "Retail Sales m/m (UK)", "Medium", true);
+
+      /* --- JPY --- */
+      push(atUTC(aroundDay(y, m, 28, 5), 23, 30), "JPY", "Tokyo Core CPI y/y", "Medium", true);
+      push(atUTC(aroundDay(y, m, 19, 5), 23, 30), "JPY", "National CPI y/y (Japan)", "Medium", true);
+
+      /* --- AUD / NZD --- */
+      push(atUTC(aroundDay(y, m, 14, 4), 0, 30), "AUD", "Employment Change / Unemployment Rate (Australia)", "High", true);
+      push(atUTC(aroundDay(y, m, 20, 3), 22, 45), "NZD", "GDP q/q (New Zealand)", "Medium", true);
+
+      /* --- CAD --- */
+      push(atUTC(aroundDay(y, m, 15, 3), 13, 30), "CAD", "CPI m/m (Canada)", "High", true);
+      push(atUTC(aroundDay(y, m, 21, 5), 13, 30), "CAD", "Retail Sales m/m (Canada)", "Medium", true);
+
+      /* --- CHF --- */
+      push(atUTC(aroundDay(y, m, 1, 1), 8, 30), "CHF", "CPI m/m (Switzerland)", "Medium", true);
+
+      /* --- CNY --- */
+      const cnyPmi = new Date(Date.UTC(y, m + 1, 0)); // last day of month
+      push(atUTC(cnyPmi, 1, 30), "CNY", "Manufacturing PMI (official, China)", "Medium", true);
+      push(atUTC(aroundDay(y, m, 1, 1), 1, 45), "CNY", "Caixin Manufacturing PMI", "Medium", true);
     }
+
+    /* --- central-bank decision dates (window: past 45 days ahead of now) --- */
     FOMC_2026.forEach(s => {
       const d = new Date(s + "T19:00:00Z");
       if (d >= now - 45 * 864e5) push(d, "USD", "FOMC Statement & Rate Decision", "High", false);
     });
-    ECB_DATES.forEach(s => {
-      const d = new Date(s + "T13:15:00Z");
+    bankDates(FOMC_2027, "19:00:00Z").forEach(d => {
+      if (d >= now - 45 * 864e5) push(d, "USD", "FOMC Statement & Rate Decision", "High", true);
+    });
+    bankDates(ECB_DATES, "13:15:00Z").forEach(d => {
       if (d >= now - 45 * 864e5) push(d, "EUR", "ECB Monetary Policy Decision & Press Conference", "High", false);
+    });
+    bankDates(BOE_DATES, "12:00:00Z").forEach(d => {
+      if (d >= now - 45 * 864e5) push(d, "GBP", "BoE Rate Decision & MPC Statement", "High", true);
+    });
+    bankDates(BOJ_DATES, "3:00:00Z").forEach(d => {
+      if (d >= now - 45 * 864e5) push(d, "JPY", "BoJ Policy Decision & Outlook Report", "High", true);
+    });
+    bankDates(RBA_DATES, "4:30:00Z").forEach(d => {
+      if (d >= now - 45 * 864e5) push(d, "AUD", "RBA Rate Decision & Statement", "High", true);
+    });
+    bankDates(BOC_DATES, "15:00:00Z").forEach(d => {
+      if (d >= now - 45 * 864e5) push(d, "CAD", "BoC Rate Decision & Statement", "High", true);
+    });
+    bankDates(SNB_DATES, "8:30:00Z").forEach(d => {
+      if (d >= now - 45 * 864e5) push(d, "CHF", "SNB Policy Assessment & Rate Decision", "High", true);
     });
     return ev.sort((a, b) => a.date - b.date);
   }
@@ -109,11 +192,15 @@
       try {
         let txt = null;
         if (/r\.jina\.ai/.test(wrap(url))) {
-          // r.jina.ai returns the body as text/markdown; the JSON feed passes through raw
+          // r.jina.ai returns the body wrapped in a markdown header:
+          // "Title: ...\n\nURL Source: ...\n\nPublished Time: ...\n\nMarkdown Content:\n<raw JSON>"
+          // Strip everything up to the "Markdown Content:" marker before parsing.
           const r = await fetch(wrap(url), { cache: "no-store" });
           if (!r.ok) throw new Error("HTTP " + r.status);
           txt = await r.text();
-          var j = JSON.parse(txt);
+          const MARK = "Markdown Content:";
+          const mIdx = txt.indexOf(MARK);
+          var j = JSON.parse((mIdx >= 0 ? txt.slice(mIdx + MARK.length) : txt).trim());
         } else {
           var j = await fetchJSON(wrap(url), 15000);
         }

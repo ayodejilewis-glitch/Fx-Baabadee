@@ -1179,7 +1179,7 @@
     advEl.innerHTML = `<span class="advisory-badge">${adv.level}</span><br>${adv.text}${nextTxt}`;
 
     const nowMs = Date.now();
-    const rows = CAL.getEvents({ impact, currency: ccy, period }).slice(0, 60);
+    const rows = CAL.getEvents({ impact, currency: ccy, period }).slice(0, 200);
     const pastCount = rows.filter(e => e.date < nowMs).length;
 const modeTxt = mode === "live" ? "🟢 live · ForexFactory weekly feed"
       : mode === "cache" ? "🟡 cached ForexFactory feed (live fetch rate-limited — data still comprehensive)"

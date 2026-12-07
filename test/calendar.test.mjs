@@ -184,3 +184,21 @@ test("curated schedule now covers the past month for review", () => {
   const fomcOct = ev.find(e => /FOMC/.test(e.title) && e.date.getUTCMonth() === 9);
   assert.ok(fomcOct, "Oct 28 2026 FOMC (45-day lookback) included");
 });
+
+test("curated fallback is extensive: 100+ events across all major currencies", () => {
+  const now = new Date(2026, 11, 7, 12, 0);
+  const ev = C.curatedEvents(now);
+  assert.ok(ev.length >= 100, `expected 100+ curated events over 3 months, got ${ev.length}`);
+  const ccys = new Set(ev.map(e => e.currency));
+  ["USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "NZD", "CNY"].forEach(c =>
+    assert.ok(ccys.has(c), `curated schedule missing ${c} events`));
+  // Central-bank decisions beyond FOMC/ECB are present
+  ["BoE", "BoJ", "RBA", "BoC", "SNB"].forEach(b =>
+    assert.ok(ev.some(e => e.title.includes(b)), `missing ${b} decision in curated schedule`));
+  // Weekly recurring US patterns: EIA crude Wednesdays and rig count Fridays
+  assert.ok(ev.filter(e => /EIA Crude/.test(e.title)).length >= 10, "weekly EIA crude events missing");
+  assert.ok(ev.filter(e => /Baker Hughes/.test(e.title)).length >= 10, "weekly rig count events missing");
+  // All events well-formed and sorted
+  ev.forEach(e => assert.ok(e.title && e.currency && !isNaN(e.date) && e.source === "curated"));
+  for (let i = 1; i < ev.length; i++) assert.ok(ev[i].date >= ev[i - 1].date, "curated events must be date-sorted");
+});
