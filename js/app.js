@@ -1010,7 +1010,10 @@
     $("confNum").textContent = r.confidence + "%";
     const CIRC = 326.7;
     const arc = $("confArc");
-    arc.style.stroke = r.confidence >= 70 ? "#22c55e" : r.confidence >= 55 ? "#f59e0b" : "#ef4444";
+    // Calibrated semantics: directional confidence states MEASURED delivery
+    // (~49-52% on deep history), so the ring reads amber for coin-flip odds —
+    // the edge lives in the R:R-structured plan, not the directional claim.
+    arc.style.stroke = r.confidence >= 52 ? "#22c55e" : r.confidence >= 47 ? "#f59e0b" : "#ef4444";
     arc.style.strokeDashoffset = CIRC - CIRC * r.confidence / 100;
 
     const qBadge = $("qualityBadge");

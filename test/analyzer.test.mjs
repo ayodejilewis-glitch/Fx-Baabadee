@@ -76,11 +76,31 @@ for (const dir of ["up", "down", "flat"]) {
   });
 }
 
-test("confidence is bounded and reacts to quality/volatility", () => {
-  const hi = A.computeConfidence(60, 0.95, 0.004);
-  const lo = A.computeConfidence(60, 0.4, 0.03);
+test("raw chart-clarity confidence reacts to quality/volatility; calibrated output states measured odds", () => {
+  const hi = A.rawConfidence(60, 0.95, 0.004, "1D", "BUY");
+  const lo = A.rawConfidence(60, 0.4, 0.03, "1D", "BUY");
   assert.ok(hi > lo, `hi=${hi} lo=${lo}`);
-  assert.ok(hi <= 94 && lo >= 35);
+  assert.ok(hi <= 94 && lo >= 50);
+  // Calibrated display: clarity inputs no longer inflate the directional claim
+  const hiC = A.computeConfidence(60, 0.95, 0.004, "1D", "BUY");
+  const loC = A.computeConfidence(60, 0.4, 0.03, "1D", "BUY");
+  assert.ok(hiC >= 48 && hiC <= 53, `calibrated hi=${hiC}`);
+  assert.ok(loC >= 48 && loC <= 53, `calibrated lo=${loC}`);
+});
+
+test("calibration map: monotone, anchored to the measured deep-history rates", () => {
+  assert.equal(A.calibrateConfidence(60), 49.1);
+  assert.equal(A.calibrateConfidence(75), 49.1);
+  assert.equal(A.calibrateConfidence(85), 49.1);
+  assert.equal(A.calibrateConfidence(94), 52.4);
+  let prev = -1;
+  for (let c = 50; c <= 94; c++) {
+    const v = A.calibrateConfidence(c);
+    assert.ok(v >= prev - 1e-9, `not monotone at ${c}`);
+    assert.ok(v >= 49.1 && v <= 52.4, `out of measured support at ${c}: ${v}`);
+    prev = v;
+  }
+  assert.ok(Array.isArray(A.CONF_CALIBRATION.anchors) && A.CONF_CALIBRATION.n === 46282);
 });
 
 test("buildTradePlan anchors real prices to live rate when chart range absent", () => {
@@ -176,11 +196,13 @@ test("cross-window conflict: downtrend with recent recovery yields HOLD, not a s
   assert.ok(Math.sign(halfTotal) !== Math.sign(total), "windows disagree");
 });
 
-test("directional verdicts never sit below 50% confidence; HOLD stays in a low band", () => {
+test("directional verdicts state measured odds (~49-53%); HOLD keeps its clarity band", () => {
   const weakSell = A.computeConfidence(20, 0.5, 0.02, "1m", "SELL");
-  assert.ok(weakSell >= 50 && weakSell <= 94, `directional conf=${weakSell}`);
+  assert.ok(weakSell >= 48 && weakSell <= 53, `directional conf=${weakSell}`);
   const weakBuy = A.computeConfidence(22, 0.6, 0.02, "5m", "BUY");
-  assert.ok(weakBuy >= 50 && weakBuy <= 94, `directional conf=${weakBuy}`);
+  assert.ok(weakBuy >= 48 && weakBuy <= 53, `directional conf=${weakBuy}`);
+  const strongBuy = A.computeConfidence(60, 0.95, 0.002, "1D", "BUY");
+  assert.ok(strongBuy >= 48 && strongBuy <= 53, `strong directional conf=${strongBuy}`);
   const hold = A.computeConfidence(8, 0.9, 0.004, "1D", "HOLD");
   assert.ok(hold >= 30 && hold <= 60, `hold conf=${hold}`);
 });

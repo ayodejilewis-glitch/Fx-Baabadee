@@ -2,6 +2,12 @@
  * Extracts a price series from a chart screenshot (line or candlestick),
  * computes technical indicators, and produces a BUY / SELL / HOLD verdict
  * with a calibrated confidence level and a written expert breakdown.
+ * Confidence is MEASUREMENT-CALIBRATED: the chart-clarity formula (rawConfidence)
+ * is remapped onto the directional delivery actually measured on deep history
+ * (10 majors, daily closes since 1999, n=46,282 signals, hold=10, resolved at 1R):
+ * raw 60-79 delivered ~49.2%, raw 80-89 ~49.0%, raw 90-94 ~52.4% — the old
+ * 60-94 claims carried no directional information, so displayed confidence now
+ * states measured odds instead of chart clarity.
  */
 (function (root) {
   "use strict";
@@ -266,7 +272,9 @@
     return { action: "HOLD", tone: "neutral" };
   }
 
-  function computeConfidence(score, quality, volatility, tf, action) {
+  /* Raw chart-clarity confidence (pre-recalibration): kept exported for
+   * transparency and testing — this is what the old display showed. */
+  function rawConfidence(score, quality, volatility, tf, action) {
     const strength = Math.min(1, Math.abs(score) / 60);
     const qFactor = 0.55 + 0.45 * Math.min(1, quality * 1.35);
     const vPenalty = 1 / (1 + volatility * 55);
@@ -274,6 +282,41 @@
     const raw = strength * 46 * qFactor * vPenalty * tfFactor;
     if (action === "HOLD") return Math.round(Math.max(30, Math.min(60, 30 + raw * 0.7)));
     return Math.round(Math.max(50, Math.min(94, 50 + raw)));
+  }
+
+  /* Measured confidence recalibration — piecewise-linear map from the raw
+   * chart-clarity score onto directional delivery measured out-of-sample on
+   * deep history (10 majors pooled, daily since 1999, n=46,282, hold=10, 1R):
+   *   raw 60-64: 49.2% (n=5,336) · 65-69: 49.1% (n=5,466) · 70-74: 49.1% (n=6,742)
+   *   75-79: 49.3% (n=6,902) · 80-84: 47.5% + 85-89: 49.8% -> isotonic pool 49.0% (n=18,276)
+   *   90-94: 52.4% (n=3,473) · raw 55-59: 57.5% but n=87 -> rejected as noise
+   * Anchors below are the isotonic-pooled rates; the map is monotone by
+   * construction. HOLD confidence is a separate clarity scale and is not remapped. */
+  const CONF_CALIBRATION = {
+    measured: "10 majors pooled, daily closes since 1999 (Frankfurter), hold=10 bars, resolved at 1R",
+    n: 46282,
+    date: "2026-12",
+    // raw 60-79 pooled 49.2% (n=24,446), 80-89 isotonic-pooled 49.0% (n=18,276)
+    // -> flattened to one pooled rate 49.1% (n=42,722) so the map is strictly monotone
+    anchors: [[50, 49.1], [89, 49.1], [90, 52.4], [94, 52.4]]
+  };
+  function calibrateConfidence(raw) {
+    const a = CONF_CALIBRATION.anchors;
+    if (raw == null || !isFinite(raw)) return 49;
+    const c = Math.max(a[0][0], Math.min(a[a.length - 1][0], raw));
+    for (let i = 1; i < a.length; i++) {
+      if (c <= a[i][0]) {
+        const [x0, y0] = a[i - 1], [x1, y1] = a[i];
+        return x1 === x0 ? y1 : y0 + (y1 - y0) * (c - x0) / (x1 - x0);
+      }
+    }
+    return a[a.length - 1][1];
+  }
+
+  function computeConfidence(score, quality, volatility, tf, action) {
+    const raw = rawConfidence(score, quality, volatility, tf, action);
+    if (action === "HOLD") return raw;
+    return Math.round(calibrateConfidence(raw));
   }
 
   /* ---------------- price mapping + trade plan ---------------- */
@@ -656,7 +699,7 @@ let conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, 
   const api = {
     extractSeriesFromImage, classifyPixel, fillGaps, downsample,
     sma, ema, rsi, linregSlope, stdev, marketStructure,
-    computeIndicators, scoreSignal, decideSignal, computeConfidence,
+    computeIndicators, scoreSignal, decideSignal, computeConfidence, rawConfidence, calibrateConfidence, CONF_CALIBRATION,
     buildTradePlan, buildNarrative, analyzeChart, analyzeAndAnnotate,
     TF_PROFILES, tfProfile
   };

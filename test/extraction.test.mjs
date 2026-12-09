@@ -52,7 +52,7 @@ test("full pipeline: synthetic uptrend screenshot yields BUY with confidence", (
   const r = A.analyzeChart(img, { pair: "EURUSD", timeframe: "H1", rangeHigh: 1.1, rangeLow: 1.0, currentPrice: 1.085 });
   assert.ok(!r.error, r.error || "");
   assert.equal(r.action, "BUY");
-  assert.ok(r.confidence >= 50, `confidence=${r.confidence}`);
+  assert.ok(r.confidence >= 48 && r.confidence <= 53, `confidence=${r.confidence}`);
   assert.ok(r.mode === "line", `mode=${r.mode}`);
   assert.ok(r.plan.entry > 1.0 && r.plan.entry < 1.1);
   assert.ok(r.narrative.includes("EURUSD"));

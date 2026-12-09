@@ -13,11 +13,15 @@ test("tfProfile: every exposed timeframe has a complete profile", () => {
   assert.equal(A.tfProfile("XX"), A.TF_PROFILES[""], "unknown tf falls back to neutral");
 });
 
-test("confidence is penalized on M1 vs D1 for identical signals", () => {
-  const m1 = A.computeConfidence(50, 0.95, 0.004, "M1");
-  const d1 = A.computeConfidence(50, 0.95, 0.004, "D1");
+test("raw clarity is penalized on M1 vs D1; calibrated display states measured odds on both", () => {
+  const m1 = A.rawConfidence(50, 0.95, 0.004, "M1", "BUY");
+  const d1 = A.rawConfidence(50, 0.95, 0.004, "D1", "BUY");
   assert.ok(m1 < d1, `m1=${m1} d1=${d1}`);
-  assert.ok(m1 >= 35 && d1 <= 94);
+  assert.ok(m1 >= 50 && d1 <= 94);
+  const m1c = A.computeConfidence(50, 0.95, 0.004, "M1", "BUY");
+  const d1c = A.computeConfidence(50, 0.95, 0.004, "D1", "BUY");
+  assert.ok(m1c >= 48 && m1c <= 53, `m1 calibrated=${m1c}`);
+  assert.ok(d1c >= 48 && d1c <= 53, `d1 calibrated=${d1c}`);
 });
 
 test("trade plan: stops are tighter on scalping TFs and wider on position TFs", () => {

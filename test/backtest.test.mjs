@@ -29,7 +29,7 @@ test("backtest: every trade has a valid shape and outcome", () => {
   for (const t of trades) {
     assert.ok(["BUY", "SELL"].includes(t.action));
     assert.ok(["win", "loss", "timeout"].includes(t.outcome));
-    assert.ok(t.conf >= 50 && t.conf <= 94, `conf ${t.conf} out of directional bounds`);
+    assert.ok(t.conf >= 48 && t.conf <= 53, `conf ${t.conf} out of calibrated directional bounds`);
     assert.ok(["50\u201359%", "60\u201369%", "70%+"].includes(t.band));
     assert.ok(t.bars >= 1 && t.bars <= 10 + 1);
   }
