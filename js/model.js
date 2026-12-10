@@ -33,10 +33,21 @@
  *   + 20d/60d momentum                       58.7% (n=744)  within noise, and
  *                                             redundant with engine trend/EMA
  *   + all of the above combined              57.1% (n=795)  worse
- * With n≈750 the standard error is ~1.8pt, so every delta is inside noise:
- * the 11-feature model stands as the best measured configuration. No further
- * feature slots are open on this window — the lever with real headroom is
- * more/better training signal, not more columns. */
+ *
+ * Round-3 sweep (2026-12, training-signal levers, 10 majors pooled, strict
+ * walk-forward, hold=10, model-agreed subset vs engine-alone control):
+ *   2y replica (~500 bars, trainMin 250, retrain 5)   53.1% (n=757)  +4.9pts vs base 48.2%
+ *   6y window (~1,560 bars)                           53.6% (n=3,136) +4.7pts vs base 48.9%
+ *   full deep history (~6,950 bars)                   50.6% (n=20,749) +1.3pts vs base 49.3%
+ *   deep + trainMin 750                               51.0% (n=19,182) +1.7pts
+ *   deep + retrain every 60                           50.5% (n=19,970) +1.1pts
+ * READING: the model-agreement edge is a MODERN-ERA property, not a law of
+ * nature — robust +4.7-4.9pts on 2-6y data (the regime the live model trains
+ * and claims on), degrading to +1.3pts at 27y scale. Longer warmup and
+ * retrain frequency change nothing. The shipped veto and its measured claim
+ * stay valid for their own training regime; this entry records the boundary
+ * condition. Evidence base upgraded from n=489 to n=3,136 at the same edge.
+ */
 (function (root) {
   "use strict";
 
