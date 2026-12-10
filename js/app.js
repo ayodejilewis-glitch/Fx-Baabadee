@@ -50,6 +50,18 @@
   $("burger").addEventListener("click", () => $("sidebar").classList.toggle("open"));
 
   $("recentSignals").addEventListener("click", e => {
+    const res = e.target.closest("[data-resolve]");
+    if (res) {
+      const kind = res.dataset.resolve;
+      let exitPrice = null;
+      if (kind === "manual") {
+        exitPrice = prompt("Exit price (leave blank to cancel):");
+        if (exitPrice == null || String(exitPrice).trim() === "") return;
+      }
+      const rec = J.resolveOutcome(res.dataset.ts, kind, exitPrice);
+      if (rec) { renderDashboard(); toast("Outcome recorded \u2713 \u2014 the Journal scorecard updates as outcomes accumulate"); }
+      return;
+    }
     const del = e.target.closest("[data-del-signal]");
     if (del) { J.removeSignal(del.dataset.delSignal); renderDashboard(); toast("Signal removed from history"); return; }
     if (e.target.closest("#btnAllSignals")) { sigShowAll = !sigShowAll; renderDashboard(); return; }
@@ -147,8 +159,19 @@
           })()
         : "")
       : "";
+    /* outcome tracking: mark what happened so the live scorecard can measure the promise */
+    const OUT_LBL = { tp: "\ud83c\udfaf TP first", sl: "\ud83d\uded1 Stopped out", flat: "\u2796 Closed flat", manual: "\u270d\ufe0f Manual exit" };
+    const outcomeBit = r.action !== "HOLD"
+      ? (r.outcome
+          ? `<div class="sig-levels"><div class="sig-lv"><span>Outcome</span><b>${esc(OUT_LBL[r.outcome] || esc(String(r.outcome)))}${typeof r.rMultiple === "number" ? ` \u00b7 ${r.rMultiple > 0 ? "+" : ""}${r.rMultiple}R` : ""}</b></div></div>`
+            : "") +
+        `<div class="sig-outcome muted small">Track the outcome \u2014 this builds Imperium's live measured record: ` +
+        ["tp", "sl", "flat", "manual"].map(o => `<button class="btn btn-sm sig-resolve" data-resolve="${o}" data-ts="${r.ts}" title="Mark what actually happened">${OUT_LBL[o]}</button>`).join(" ") +
+        `</div>`
+      : "";
     return `<div class="sig-detail-head"><span class="${actCls}"><b>${esc(r.action)}</b></span><span class="muted">${metaBits}</span></div>` +
       (levels ? `<div class="sig-levels">${levels}</div>` : "") +
+      outcomeBit +
       (r.structure ? `<div class="sig-lv sig-struct"><span>Market structure</span><b>${esc(String(r.structure).replace("-", " ").toUpperCase())}</b></div>` : "") +
       aiBit +
       (r.narrative ? `<div class="sig-narrative">${esc(r.narrative)}</div>` : `<div class="muted small">Full analysis text was not stored for this older record — re-analyze to snapshot it.</div>`);
@@ -1243,6 +1266,30 @@
     if (confirm("Delete all journal entries?")) { J.clear(); renderJournal(); renderDashboard(); }
   });
 
+  function renderScorecard() {
+    const el = $("sigScorecard");
+    if (!el) return;
+    const s = J.outcomeStats();
+    if (!s.resolved) {
+      el.innerHTML = `<div class="muted small">No outcomes marked yet. Open the Dashboard, click a past BUY/SELL signal, and mark what happened (\ud83c\udfaf TP first / \ud83d\uded1 Stopped out / \u2796 Flat / \u270d\ufe0f Manual exit). Once \u226520 outcomes accumulate, this card compares Imperium's live delivery against its backtest promise \u2014 measured, not promised.</div>`;
+      return;
+    }
+    const bandRows = s.bands.map(b => {
+      const v = BT.deliveryVerdict(b.rate, b.n, b.claimLo);
+      const pct = b.rate != null ? Math.round(b.rate * 100) + "%" : "\u2014";
+      return `<tr><td>${esc(b.band)}</td><td>\u2265${b.claimLo}%</td><td><b>${pct}</b></td><td>n=${b.n}</td><td class="gate-${v}">${v}</td></tr>`;
+    }).join("");
+    el.innerHTML = `<div class="stats-mini">` +
+      `<div class="mini"><div class="k">Resolved</div><div class="v">${s.resolved}</div></div>` +
+      `<div class="mini"><div class="k">Plan delivered</div><div class="v">${s.winRate != null ? Math.round(s.winRate * 100) + "%" : "\u2014"}</div></div>` +
+      `<div class="mini"><div class="k">Avg R</div><div class="v ${s.avgR > 0 ? "res-win" : s.avgR < 0 ? "res-loss" : ""}">${s.avgR != null ? (s.avgR > 0 ? "+" : "") + s.avgR + "R" : "\u2014"}</div></div>` +
+      `<div class="mini"><div class="k">Still open</div><div class="v">${s.open}</div></div></div>` +
+      `<div class="table-wrap"><table class="table"><thead><tr><th>Confidence band</th><th>Promise</th><th>Live delivery</th><th>Sample</th><th>Verdict</th></tr></thead><tbody>${bandRows}</tbody></table></div>` +
+      `<div class="muted small">${s.rated < 20
+        ? `\u23f3 Unmeasured so far: ${s.rated} rated outcome${s.rated === 1 ? "" : "s"} \u2014 a band needs n\u226520 before its verdict means anything.${s.unrated ? ` ${s.unrated} manual exit${s.unrated === 1 ? "" : "s"} missing a price (won't count until one is entered).` : ""}`
+        : `\u2705 Measured \u2014 verdicts use the same claim-relative classifier as the delivery gate: pass = the band beat its own claim, close = within 5 points, low = below.`}</div>`;
+  }
+
   function renderJournal() {
     const trades = J.load();
     const s = J.stats(trades);
@@ -1256,6 +1303,7 @@
       return `<tr><td class="muted small">${new Date(t.date).toLocaleDateString()}</td><td><b>${esc(t.pair)}</b></td><td>${esc(t.dir)}</td><td>${esc(t.entry)}</td><td>${t.exit != null ? esc(t.exit) : "—"}</td><td>${esc(t.lots)}</td><td class="${t.pnl == null ? "" : t.pnl >= 0 ? "res-win" : "res-loss"}">${t.pnl == null ? "—" : fmtMoney(t.pnl)}</td><td>${res}</td><td><button class="del-btn" data-del="${esc(t.id)}" title="delete">✕</button></td></tr>`;
     }).join("") : `<tr><td colspan="9" class="muted" style="text-align:center;padding:20px">No trades yet — log your first trade above. Journaling is what separates gamblers from traders.</td></tr>`;
     document.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => { J.removeTrade(Number(b.dataset.del)); renderJournal(); renderDashboard(); }));
+    renderScorecard();
   }
 
   /* ---------------- economic calendar ---------------- */

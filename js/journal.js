@@ -83,7 +83,73 @@
   function removeSignal(ts) { saveSigLog(loadSigLog().filter(r => r.ts !== Number(ts))); }
   function clearSignals() { saveSigLog([]); }
 
-  const api = { load, save, addTrade, removeTrade, clear, stats, signalUsage, consumeSignal, addSignalRecord, signalLog, updateSignal, removeSignal, clearSignals };
+  /* ---- outcome tracking: mark what actually happened to each BUY/SELL call so the
+   * live record can be scored against the backtest promise (same claim-relative rule
+   * as the delivery gate). TP first = +1R by the plan's own definition; stop = -1R;
+   * flat = 0R; manual exits are scored from entry/stop/exit prices when available. ---- */
+  const OUTCOMES = { tp: "TP first", sl: "Stopped out", flat: "Closed flat", manual: "Manual exit" };
+  function num(v) { const n = parseFloat(v); return isFinite(n) ? n : null; }
+  function bandOf(conf) { const c = Number(conf); return c >= 70 ? "70%+" : c >= 60 ? "60\u201369%" : "50\u201359%"; }
+  function rMultipleFor(rec, outcome, exitPrice) {
+    if (!rec || rec.action === "HOLD") return null;
+    if (outcome === "tp") return 1;
+    if (outcome === "sl") return -1;
+    if (outcome === "flat") return 0;
+    if (outcome === "manual") {
+      const entry = num(rec.entry), stop = num(rec.stop), exit = num(exitPrice);
+      if (entry == null || stop == null || exit == null) return null;
+      const risk = Math.abs(entry - stop);
+      if (risk <= 0) return null;
+      const dir = rec.action === "BUY" ? 1 : -1;
+      return Math.round((exit - entry) * dir / risk * 100) / 100;
+    }
+    return null;
+  }
+  function resolveOutcome(ts, outcome, exitPrice) {
+    const log = loadSigLog();
+    const rec = log.find(r => r.ts === Number(ts));
+    if (!rec) return null;
+    rec.outcome = outcome;
+    rec.outcomeTs = Date.now();
+    rec.rMultiple = rMultipleFor(rec, outcome, exitPrice);
+    const xp = num(exitPrice);
+    if (xp != null) rec.exitPrice = xp;
+    saveSigLog(log);
+    return rec;
+  }
+  function clearOutcome(ts) {
+    const log = loadSigLog();
+    const rec = log.find(r => r.ts === Number(ts));
+    if (rec) { delete rec.outcome; delete rec.outcomeTs; delete rec.rMultiple; delete rec.exitPrice; saveSigLog(log); }
+    return rec;
+  }
+  const BANDS = ["70%+", "60\u201369%", "50\u201359%"];
+  function outcomeStats(log) {
+    const src = log || loadSigLog();
+    const rows = src.filter(r => r && r.action !== "HOLD" && r.outcome);
+    const rated = rows.filter(r => typeof r.rMultiple === "number");
+    const wins = rated.filter(r => r.rMultiple > 0).length;
+    const losses = rated.filter(r => r.rMultiple < 0).length;
+    const rSum = rated.reduce((a, r) => a + r.rMultiple, 0);
+    const bands = BANDS.map(name => {
+      const br = rated.filter(r => bandOf(r.conf) === name);
+      const bw = br.filter(r => r.rMultiple > 0).length;
+      return { band: name, claimLo: name === "70%+" ? 70 : name === "60\u201369%" ? 60 : 50, n: br.length, delivered: bw, rate: br.length ? bw / br.length : null };
+    });
+    return {
+      resolved: rows.length,
+      rated: rated.length,
+      unrated: rows.length - rated.length,
+      wins, losses, flats: rated.length - wins - losses,
+      winRate: rated.length ? wins / rated.length : null,
+      avgR: rated.length ? Math.round(rSum / rated.length * 100) / 100 : null,
+      rSum: Math.round(rSum * 100) / 100,
+      open: src.filter(r => r && r.action !== "HOLD" && !r.outcome).length,
+      bands
+    };
+  }
+
+  const api = { load, save, addTrade, removeTrade, clear, stats, signalUsage, consumeSignal, addSignalRecord, signalLog, updateSignal, removeSignal, clearSignals, OUTCOMES, bandOf, rMultipleFor, resolveOutcome, clearOutcome, outcomeStats };
   root.FXLensJournal = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
