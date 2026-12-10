@@ -105,7 +105,7 @@
     }
     return null;
   }
-  function resolveOutcome(ts, outcome, exitPrice) {
+  function resolveOutcome(ts, outcome, exitPrice, opts) {
     const log = loadSigLog();
     const rec = log.find(r => r.ts === Number(ts));
     if (!rec) return null;
@@ -114,6 +114,7 @@
     rec.rMultiple = rMultipleFor(rec, outcome, exitPrice);
     const xp = num(exitPrice);
     if (xp != null) rec.exitPrice = xp;
+    if (opts && opts.auto) { rec.auto = true; rec.autoNote = String(opts.note || "auto-resolved from daily closes"); }
     saveSigLog(log);
     return rec;
   }
@@ -123,6 +124,30 @@
     if (rec) { delete rec.outcome; delete rec.outcomeTs; delete rec.rMultiple; delete rec.exitPrice; saveSigLog(log); }
     return rec;
   }
+  /* Auto-resolution scanner: walk daily closes chronologically and report the
+   * first plan level a close crossed. Uses close-only data (Frankfurter), so a
+   * close beyond a level means the level was crossed that day. Returns null
+   * when the plan is invalid (inverted/zero risk or reward — never auto-mark
+   * those), when there is no data, or when no level is ever hit. */
+  function scanOutcomeBars(dates, closes, plan) {
+    if (!Array.isArray(closes) || !closes.length) return null;
+    const entry = num(plan && plan.entry), stop = num(plan && plan.stop), tp = num(plan && (plan.tp1 != null ? plan.tp1 : plan.tp));
+    if (entry == null || stop == null || tp == null) return null;
+    const long = !(plan.long === false || plan.long === "SELL");
+    const risk = long ? entry - stop : stop - entry;
+    const reward = long ? tp - entry : entry - tp;
+    if (risk <= 0 || reward <= 0) return null;
+    for (let i = 0; i < closes.length; i++) {
+      const c = num(closes[i]);
+      if (c == null) continue;
+      const stopped = long ? c <= stop : c >= stop;
+      const target = long ? c >= tp : c <= tp;
+      if (stopped) return { kind: "sl", exitPrice: c, date: dates && dates[i] ? dates[i] : null };
+      if (target) return { kind: "tp", exitPrice: c, date: dates && dates[i] ? dates[i] : null };
+    }
+    return null;
+  }
+
   const BANDS = ["70%+", "60\u201369%", "50\u201359%"];
   function outcomeStats(log) {
     const src = log || loadSigLog();
@@ -149,7 +174,7 @@
     };
   }
 
-  const api = { load, save, addTrade, removeTrade, clear, stats, signalUsage, consumeSignal, addSignalRecord, signalLog, updateSignal, removeSignal, clearSignals, OUTCOMES, bandOf, rMultipleFor, resolveOutcome, clearOutcome, outcomeStats };
+  const api = { load, save, addTrade, removeTrade, clear, stats, signalUsage, consumeSignal, addSignalRecord, signalLog, updateSignal, removeSignal, clearSignals, OUTCOMES, bandOf, rMultipleFor, resolveOutcome, clearOutcome, outcomeStats, scanOutcomeBars };
   root.FXLensJournal = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

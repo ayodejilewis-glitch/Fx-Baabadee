@@ -97,3 +97,40 @@ test("outcomeStats: per-band rows carry the band's claimed floor for the promise
   assert.deepEqual([b60.claimLo, b60.n, b60.delivered, b60.rate], [60, 1, 1, 1]);
   assert.deepEqual([b70.claimLo, b70.n, b70.delivered, b70.rate], [70, 1, 1, 1]);
 });
+
+test("scanOutcomeBars: walks daily closes and reports the first level crossed", () => {
+  const dates = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"];
+  // long plan: entry 1.10, stop 1.09, tp 1.12
+  const long = { entry: "1.1000", stop: "1.0900", tp: "1.1200", long: true };
+  assert.deepEqual(J.scanOutcomeBars(dates, [1.0950, 1.1210], long), { kind: "tp", exitPrice: 1.121, date: "2026-12-02" });
+  assert.deepEqual(J.scanOutcomeBars(dates, [1.0880, 1.11], long), { kind: "sl", exitPrice: 1.088, date: "2026-12-01" });
+  assert.equal(J.scanOutcomeBars(dates, [1.0950, 1.1050, 1.1100], long), null);   // never hits either level
+  // short plan: entry 1.10, stop 1.11, tp 1.08
+  const short = { entry: "1.1000", stop: "1.1100", tp: "1.0800", long: false };
+  assert.deepEqual(J.scanOutcomeBars(dates, [1.1050, 1.0790], short), { kind: "tp", exitPrice: 1.079, date: "2026-12-02" });
+  assert.deepEqual(J.scanOutcomeBars(dates, [1.1110], short), { kind: "sl", exitPrice: 1.111, date: "2026-12-01" });
+  assert.equal(J.scanOutcomeBars(dates, [1.10, 1.1120], { entry: "1.1000", stop: "1.1100", tp: "1.0800", long: "SELL" }).kind, "sl"); // direction from action string
+});
+
+test("scanOutcomeBars: invalid or missing plans are never auto-resolved", () => {
+  const d = ["2026-12-01"], c = [1.2];
+  assert.equal(J.scanOutcomeBars(d, c, { entry: 1.1, stop: 1.12, tp: 1.09, long: true }), null); // inverted long
+  assert.equal(J.scanOutcomeBars(d, c, { entry: 1.1, stop: 1.09, tp: 1.09, long: true }), null); // zero reward
+  assert.equal(J.scanOutcomeBars(d, c, { entry: null, stop: 1.09, tp: 1.12, long: true }), null);
+  assert.equal(J.scanOutcomeBars(d, [], { entry: 1.1, stop: 1.09, tp: 1.12, long: true }), null);
+  assert.equal(J.scanOutcomeBars(d, [1.09, 1.13], { entry: 1.1, stop: 1.09, tp: 1.12, long: true }).kind, "sl"); // stop priority on same bar
+});
+
+test("resolveOutcome: auto option stamps provenance without breaking manual marking", () => {
+  mockLS();
+  J.addSignalRecord({ ts: 2000, action: "SELL", conf: 62, entry: "1.1000", stop: "1.1100", tp1: "1.0800", pair: "EURUSD" });
+  const rec = J.resolveOutcome(2000, "tp", "1.0790", { auto: true, note: "🤖 auto: daily close crossed the target on 2026-12-02" });
+  assert.equal(rec.outcome, "tp");
+  assert.equal(rec.rMultiple, 1);
+  assert.equal(rec.auto, true);
+  assert.ok(rec.autoNote.includes("2026-12-02"));
+  J.addSignalRecord({ ts: 3000, action: "BUY", conf: 55, entry: "1.1000", stop: "1.0900", tp1: "1.1200", pair: "EURUSD" });
+  const manual = J.resolveOutcome(3000, "tp");
+  assert.equal(manual.auto, undefined);
+  assert.equal(manual.rMultiple, 1);
+});

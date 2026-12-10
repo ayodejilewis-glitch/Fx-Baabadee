@@ -186,7 +186,7 @@
     const OUT_LBL = { tp: "\ud83c\udfaf TP first", sl: "\ud83d\uded1 Stopped out", flat: "\u2796 Closed flat", manual: "\u270d\ufe0f Manual exit" };
     const outcomeBit = r.action !== "HOLD"
       ? (r.outcome
-          ? `<div class="sig-levels"><div class="sig-lv"><span>Outcome</span><b>${esc(OUT_LBL[r.outcome] || esc(String(r.outcome)))}${typeof r.rMultiple === "number" ? ` \u00b7 ${r.rMultiple > 0 ? "+" : ""}${r.rMultiple}R` : ""}</b></div></div>`
+          ? `<div class="sig-levels"><div class="sig-lv"><span>Outcome</span><b>${r.auto ? "🤖 " : ""}${esc(OUT_LBL[r.outcome] || esc(String(r.outcome)))}${typeof r.rMultiple === "number" ? ` \u00b7 ${r.rMultiple > 0 ? "+" : ""}${r.rMultiple}R` : ""}</b></div></div>`
             : "") +
         `<div class="sig-outcome muted small">Track the outcome \u2014 this builds Imperium's live measured record: ` +
         ["tp", "sl", "flat", "manual"].map(o => `<button class="btn btn-sm sig-resolve" data-resolve="${o}" data-ts="${r.ts}" title="Mark what actually happened">${OUT_LBL[o]}</button>`).join(" ") +
@@ -286,6 +286,51 @@
     });
   }
 
+  /* ---- outcome auto-resolution: walk live daily closes for every open plan
+   * and mark TP-first / stopped-out automatically (user overrides still win).
+   * Throttled to one pass per 6h; close-only data means a close beyond a level
+   * is treated as that level having been crossed that day. ---- */
+  const AUTO_KEY = "fxlens_autoresolve_v1";
+  let autoResolveRunning = false;
+  function autoResolveOutcomes() {
+    if (autoResolveRunning || !BT || !BT.fetchSeries) return;
+    const open = J.signalLog().filter(r => r && r.action !== "HOLD" && !r.outcome && r.entry != null && r.stop != null && r.pair);
+    if (!open.length) return;
+    let last = 0;
+    try { last = Number(localStorage.getItem(AUTO_KEY) || 0); } catch (e) {}
+    if (Date.now() - last < 6 * 3600e3) return;
+    autoResolveRunning = true;
+    const byPair = {};
+    open.forEach(r => {
+      const pk = String(r.pair).toUpperCase().replace("/", "");
+      if (pk) (byPair[pk] = byPair[pk] || []).push(r);
+    });
+    let marked = 0;
+    const jobs = Object.keys(byPair).map(pk => (async () => {
+      const recs = byPair[pk];
+      const oldest = Math.min.apply(null, recs.map(r => Number(r.ts) || Date.now()));
+      const days = Math.min(3700, Math.max(40, Math.ceil((Date.now() - oldest) / 864e5) + 5));
+      const s = await BT.fetchSeries(pk, days);
+      if (!s || !Array.isArray(s.closes)) return;
+      recs.forEach(r => {
+        const entry = parseFloat(r.entry), stop = parseFloat(r.stop), tp = parseFloat(r.tp1);
+        if (!isFinite(entry) || !isFinite(stop) || !isFinite(tp)) return;
+        const sigDay = new Date(Number(r.ts)).toISOString().slice(0, 10);
+        let start = s.dates.findIndex(d => d > sigDay);
+        if (start < 0) return;
+        const hit = J.scanOutcomeBars(s.dates.slice(start), s.closes.slice(start), { entry, stop, tp, long: r.action === "BUY" });
+        if (!hit) return;
+        const rec = J.resolveOutcome(r.ts, hit.kind, hit.exitPrice, { auto: true, note: "🤖 auto: daily close crossed the " + (hit.kind === "tp" ? "target" : "stop") + (hit.date ? " on " + hit.date : "") });
+        if (rec) marked++;
+      });
+    })());
+    Promise.allSettled(jobs).then(() => {
+      try { localStorage.setItem(AUTO_KEY, String(Date.now())); } catch (e) {}
+      autoResolveRunning = false;
+      if (marked) { renderDashboard(); toast("🤖 Auto-resolved " + marked + " signal outcome" + (marked === 1 ? "" : "s") + " from live daily closes"); }
+    });
+  }
+
   function renderDashboard() {
     const s = J.stats();
     $("statSignals").textContent = J.signalLog().length;
@@ -318,6 +363,7 @@
     }
     renderSnapshot();
     renderGateReport();
+    autoResolveOutcomes();
   }
 
   function sparkSVG(values, up) {
