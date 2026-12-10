@@ -128,6 +128,29 @@
 
   let sigShowAll = false;
 
+  /* Live price for AI-plan distance checks: the live rate when available,
+   * falling back to the analysis-time price read from the chart (offline). */
+  function aiLivePriceOf(meta) {
+    try {
+      const key = String((meta && (meta.pair || meta.assumedPairKey)) || "").toUpperCase().replace("/", "");
+      const m = F.MAJORS && F.MAJORS.find(x => x.pair === key || x.pair.replace("/", "") === key);
+      const q = m && F.getPair(m);
+      if (q && q.rate) return Number(q.rate);
+    } catch (e) { /* fall through to analysis-time price */ }
+    return meta && meta.currentPrice != null ? Number(meta.currentPrice) : null;
+  }
+  /* The ai-patch stored with a signal record, with the entry type made
+   * consistent: a "market" label whose entry sits far from live is stored as
+   * pullback-limit (a market order can never fill 180 pips away). */
+  function aiSignalPatch(v, meta) {
+    const AV = window.FXLensAIVision;
+    const pk = (meta && (meta.pair || meta.assumedPairKey)) || "";
+    const live = aiLivePriceOf(meta);
+    const dist = live != null && v.entry != null ? planDistPips(live, v.entry, pk) : null;
+    const et = AV && AV.effectiveEntryType ? AV.effectiveEntryType(v.entryType, dist) : v.entryType;
+    return { action: v.action, confidence: v.confidence, status: v.status && v.status.status, entry: v.entry, entryType: et, entryReason: v.entryReason, stopLoss: v.stopLoss, takeProfit: v.takeProfit };
+  }
+
   function sigDetailHTML(r) {
     const actCls = r.action === "BUY" ? "chg-pos" : r.action === "SELL" ? "chg-neg" : "";
     const hasPlan = r.action !== "HOLD" && (r.entry != null && r.entry !== "—");
@@ -596,7 +619,7 @@
     AV.analyzeImage(uploadedImg.src, meta).then(v => {
       v.status = AV.ensembleStatus(r.action, v);
       renderAIOpinion(v, r);
-      try { J.updateSignal(Date.now(), { ai: { action: v.action, confidence: v.confidence, status: v.status.status, entry: v.entry, entryType: v.entryType, entryReason: v.entryReason, stopLoss: v.stopLoss, takeProfit: v.takeProfit } }); } catch (e) {}
+      try { J.updateSignal(Date.now(), { ai: aiSignalPatch(v, meta) }); } catch (e) {}
       try { out.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (_) {}
     }).catch(e => {
       out.innerHTML = `<div class="risk-note">⚠️ AI ensemble read failed: ${esc(e.message)} — the measured verdict stands unchanged.</div>`;
@@ -675,7 +698,7 @@
         const v = await AV.analyzeImage(uploadedImg.src, lastMeta);
         v.status = AV.ensembleStatus(lastResult.action, v);
         renderAIOpinion(v, lastResult);
-        try { J.updateSignal(Date.now(), { ai: { action: v.action, confidence: v.confidence, status: v.status.status, entry: v.entry, entryType: v.entryType, entryReason: v.entryReason, stopLoss: v.stopLoss, takeProfit: v.takeProfit } }); } catch (e2) {}
+        try { J.updateSignal(Date.now(), { ai: aiSignalPatch(v, lastMeta) }); } catch (e2) {}
         try { out.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (_) {}
       } catch (e) {
         out.innerHTML = `<div class="risk-note">⚠️ AI second opinion failed: ${esc(e.message)}</div>`;
@@ -713,23 +736,22 @@
      * rate — label market vs pullback-limit and show how far it sits. */
     const aiPk = (lastMeta && (lastMeta.pair || lastMeta.assumedPairKey)) || "";
     const aiDec = aiPk && F.pipSize ? F.pipSize(String(aiPk).toUpperCase().replace("/", "")) : 4;
-    const aiLive = (() => {
-      try {
-        const key = String(aiPk).toUpperCase().replace("/", "");
-        const m = F.MAJORS && F.MAJORS.find(x => x.pair === key || x.pair.replace("/", "") === key);
-        const q = m && F.getPair(m);
-        if (q && q.rate) return Number(q.rate);
-      } catch (e) { /* fall through to analysis-time price */ }
-      return lastMeta && lastMeta.currentPrice != null ? Number(lastMeta.currentPrice) : null;
-    })();
+    const aiLive = aiLivePriceOf(lastMeta);
     const aiDist = aiLive != null && v.entry != null ? planDistPips(aiLive, v.entry, aiPk) : null;
-    const aiType = v.entryType
-      || (v.entry != null && aiDist != null ? (aiDist <= 10 ? "market" : "pullback-limit") : null);
-    const aiTypeTxt = aiType === "pullback-limit"
-      ? "Pullback limit — a pending level price must travel to (better price, but it may never fill)"
-      : aiType === "market"
-        ? "Market — act at the current price"
-        : null;
+    /* Consistency override: the AI's "market" label is only trusted when its
+     * entry actually sits at/near the live price — otherwise the level is a
+     * pending pullback order no matter what the label claimed. */
+    const AV = window.FXLensAIVision;
+    const aiMismatch = AV && AV.entryTypeMismatch ? AV.entryTypeMismatch(v.entryType, aiDist) : false;
+    const aiType = AV && AV.effectiveEntryType ? AV.effectiveEntryType(v.entryType, aiDist)
+      : (v.entryType || (v.entry != null && aiDist != null ? (aiDist <= 10 ? "market" : "pullback-limit") : null));
+    const aiTypeTxt = aiMismatch
+      ? `Pullback limit — the AI labeled this "market", but its entry sits ${aiDist != null ? aiDist.toFixed(1) : "?"} pips from the live price; treat it as a pending level, not an act-now price`
+      : aiType === "pullback-limit"
+        ? "Pullback limit — a pending level price must travel to (better price, but it may never fill)"
+        : aiType === "market"
+          ? "Market — act at the current price"
+          : null;
     const aiDistBit = aiDist != null
       ? `<div class="muted small">Live price ${esc(aiLive.toFixed(aiDec))} — the AI entry sits <b>${aiDist.toFixed(1)} pips ${v.entry > aiLive ? "above" : v.entry < aiLive ? "below" : "at"}</b> it${aiType === "pullback-limit" ? " (order only fills if price pulls back that far)" : ""}.</div>`
       : "";

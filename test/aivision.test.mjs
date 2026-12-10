@@ -166,3 +166,24 @@ test("PROMPT asks for entryType (market vs pullback-limit) and a one-line entryR
   assert.ok(/may never fill/i.test(AV.PROMPT));
   assert.ok(/entryReason/i.test(AV.PROMPT));
 });
+
+test("entryTypeMismatch: 'market' labeled entries more than 10 pips from live are flagged", () => {
+  assert.equal(AV.MARKET_TOL_PIPS, 10);
+  assert.equal(AV.entryTypeMismatch("market", 5), false);
+  assert.equal(AV.entryTypeMismatch("market", 10), false);   // boundary: within tolerance
+  assert.equal(AV.entryTypeMismatch("market", 10.1), true);
+  assert.equal(AV.entryTypeMismatch("market", 183.7), true); // the GBPUSD case from the field
+  assert.equal(AV.entryTypeMismatch("market", null), false); // no live price: trust the label
+  assert.equal(AV.entryTypeMismatch("pullback-limit", 183.7), false);
+  assert.equal(AV.entryTypeMismatch(null, 183.7), false);
+});
+
+test("effectiveEntryType: overrides far 'market' labels, keeps near ones, infers when unlabeled", () => {
+  assert.equal(AV.effectiveEntryType("market", 183.7), "pullback-limit");
+  assert.equal(AV.effectiveEntryType("market", 3), "market");
+  assert.equal(AV.effectiveEntryType("pullback-limit", 183.7), "pullback-limit");
+  assert.equal(AV.effectiveEntryType(null, 3), "market");           // inferred from distance
+  assert.equal(AV.effectiveEntryType(null, 50), "pullback-limit");  // inferred from distance
+  assert.equal(AV.effectiveEntryType(null, null), null);            // nothing to go on
+  assert.equal(AV.effectiveEntryType("market", null), "market");    // no distance: label stands
+});

@@ -281,7 +281,22 @@
     return verdict;
   }
 
-  const api = { PROVIDERS, RETIRED, resolveModel, getKey, setKey, getProvider, setProvider, getModel, setModel, hasKey, getEnsemble, setEnsemble, ensembleStatus, analyzeImage, testConnection, maybeDownscale, parseVerdict, PROMPT };
+  /* Entry-type consistency override: a "market" label is only truthful when the
+   * entry sits at/near the live price. If the AI says market but its entry is
+   * far away (stale chart price or a bad level), the displayed type is
+   * downgraded to pullback-limit so the user is never told to "act now" at a
+   * price that isn't there. Mismatch stays reportable for transparency. */
+  const MARKET_TOL_PIPS = 10;
+  function entryTypeMismatch(entryType, distPips) {
+    return entryType === "market" && distPips != null && distPips > MARKET_TOL_PIPS;
+  }
+  function effectiveEntryType(entryType, distPips) {
+    const t = entryType || (distPips != null ? (distPips <= MARKET_TOL_PIPS ? "market" : "pullback-limit") : null);
+    if (entryTypeMismatch(t, distPips)) return "pullback-limit";
+    return t;
+  }
+
+  const api = { PROVIDERS, RETIRED, resolveModel, getKey, setKey, getProvider, setProvider, getModel, setModel, hasKey, getEnsemble, setEnsemble, ensembleStatus, analyzeImage, testConnection, maybeDownscale, parseVerdict, PROMPT, entryTypeMismatch, effectiveEntryType, MARKET_TOL_PIPS };
   root.FXLensAIVision = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
