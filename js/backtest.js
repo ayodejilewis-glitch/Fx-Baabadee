@@ -398,13 +398,19 @@
     return "underconfident";
   }
 
-  /* 90% delivery gate classifier, shared by the dashboard gate report and the
-   * lab card: pass (>=90% measured directional, n>=8), close (75-89%), low
-   * (<75%), unmeasured (fewer than 8 samples or no data). */
-  function deliveryVerdict(dirRate, n) {
-    if (dirRate == null || !(n >= 8)) return "unmeasured";
-    if (dirRate >= 0.9) return "pass";
-    if (dirRate >= 0.75) return "close";
+  /* Measured-claim delivery gate classifier, shared by the dashboard gate
+   * report, the lab card and the live analyzer gate: pass = the band's measured
+   * directional delivery beats its OWN claim (claimedLo: 50-59% -> >=50%,
+   * 60-69% -> >=60%, 70%+ -> >=70%) with a meaningful sample (n>=20); close =
+   * within 5 points below the claim; low = further below; unmeasured = n<20.
+   * (Redesigned 2026-12: the old absolute >=90% bar became a permanent HOLD
+   * after confidence recalibration showed no band on any pair delivers >=90%.) */
+  const GATE_MIN_N = 20;
+  function deliveryVerdict(dirRate, n, claimLo) {
+    const claim = claimLo != null ? claimLo / 100 : 0.5;
+    if (dirRate == null || !(n >= GATE_MIN_N)) return "unmeasured";
+    if (dirRate >= claim) return "pass";
+    if (dirRate >= claim - 0.05) return "close";
     return "low";
   }
 
@@ -696,7 +702,7 @@
     return { threshold: th, buckets };
   }
 
-  const api = { deliveryVerdict, pairGateVerdict, PAIR_GATE_MIN_N, buildUSDIndex, USD_BASKET, upsertDailySnapshot, gateDelta, shiftDate, GATE_HISTORY_CAP, simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, DEEP_DAYS, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict, resolveAtOHLC, runIntraday, runIntradayMR, collectMRSignals, MR_DEFAULTS, tuneOHLC, tuneVerdict, volOf, medianVolTh, regimeOf, regimeStats };
+  const api = { deliveryVerdict, GATE_MIN_N, pairGateVerdict, PAIR_GATE_MIN_N, buildUSDIndex, USD_BASKET, upsertDailySnapshot, gateDelta, shiftDate, GATE_HISTORY_CAP, simulateTrades, collectSignals, resolveAt, mfeOf, median, adaptiveTargetR, summarize, groupBy, confidenceBands, byAction, expectancy, rrOf, bandOf, fetchCloses, fetchSeries, run, DEEP_DAYS, WINDOW, HOLD, CAL_MIN, SLOW_GATE, eventFilter, calibrationFromTrades, calibrationVerdict, resolveAtOHLC, runIntraday, runIntradayMR, collectMRSignals, MR_DEFAULTS, tuneOHLC, tuneVerdict, volOf, medianVolTh, regimeOf, regimeStats };
   root.FXLensBacktest = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

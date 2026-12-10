@@ -170,16 +170,18 @@ test("backtest: calibrationVerdict thresholds", () => {
   assert.equal(mk(20, 6, 50), "overconfident");    // 30% vs 50% claim, gap -0.20 <= -0.15
 });
 
-test("deliveryVerdict: gate classifier thresholds", () => {
-  assert.equal(B.deliveryVerdict(0.95, 20), "pass");
-  assert.equal(B.deliveryVerdict(0.9, 8), "pass");
-  assert.equal(B.deliveryVerdict(0.89, 30), "close");
-  assert.equal(B.deliveryVerdict(0.75, 10), "close");
-  assert.equal(B.deliveryVerdict(0.74, 10), "low");
-  assert.equal(B.deliveryVerdict(0.5, 20), "low");
-  assert.equal(B.deliveryVerdict(1.0, 7), "unmeasured");   // n < 8
-  assert.equal(B.deliveryVerdict(null, 0), "unmeasured");
-  assert.equal(B.deliveryVerdict(undefined, 0), "unmeasured");
+test("deliveryVerdict: measured-claim gate classifier thresholds", () => {
+  assert.equal(B.deliveryVerdict(0.55, 20, 50), "pass");   // beats its own 50% claim
+  assert.equal(B.deliveryVerdict(0.62, 30, 60), "pass");
+  assert.equal(B.deliveryVerdict(0.71, 20, 70), "pass");
+  assert.equal(B.deliveryVerdict(0.58, 20, 60), "close");  // within 5 pts below the claim
+  assert.equal(B.deliveryVerdict(0.5, 20, 60), "low");     // 10 pts below the 60% claim
+  assert.equal(B.deliveryVerdict(0.44, 20, 50), "low");
+  assert.equal(B.deliveryVerdict(0.9, 20, 70), "pass");    // 90% still clears a 70% claim
+  assert.equal(B.deliveryVerdict(1.0, 19, 50), "unmeasured"); // n < 20
+  assert.equal(B.deliveryVerdict(null, 0, 50), "unmeasured");
+  assert.equal(B.deliveryVerdict(undefined, 0, 70), "unmeasured");
+  assert.equal(B.GATE_MIN_N, 20);
 });
 
 test("gate history: upsert replaces same-day, appends others, caps length", () => {

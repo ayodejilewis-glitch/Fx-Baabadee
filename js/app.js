@@ -154,7 +154,8 @@
       (r.narrative ? `<div class="sig-narrative">${esc(r.narrative)}</div>` : `<div class="muted small">Full analysis text was not stored for this older record — re-analyze to snapshot it.</div>`);
   }
 
-  /* ---- 🎯 90% gate report: every pair x confidence band, colored by measured delivery ---- */
+  /* ---- 🎯 gate report: every pair x confidence band, colored by whether the band beats its own measured claim ---- */
+  const GATE_CLAIM = { "50–59%": 50, "60–69%": 60, "70%+": 70 };
   let gateReportSeq = 0;
 
   function renderGateReport() {
@@ -188,7 +189,7 @@
       const body = rows.map(r => {
         const cells = ["50–59%", "60–69%", "70%+"].map(band => {
           const b = r.cal && r.cal.bands ? r.cal.bands.find(x => x.band === band) : null;
-          const v = BT.deliveryVerdict(b ? b.dirRate : null, b ? b.n : 0);
+          const v = BT.deliveryVerdict(b ? b.dirRate : null, b ? b.n : 0, b && b.claimedLo != null ? b.claimedLo : GATE_CLAIM[band]);
           if (v === "pass") passCount++;
           const pct = b && b.dirRate != null ? Math.round(b.dirRate * 100) + "%" : "—";
           let deltaHTML = "";
@@ -218,7 +219,7 @@
         Object.keys(pastSnap.cells).forEach(pk => {
           Object.keys(pastSnap.cells[pk] || {}).forEach(band => {
             const cell = pastSnap.cells[pk][band];
-            if (BT.deliveryVerdict(cell && cell[0], cell && cell[1] ? cell[1] : 0) === "pass") pastPass++;
+            if (BT.deliveryVerdict(cell && cell[0], cell && cell[1] ? cell[1] : 0, GATE_CLAIM[band]) === "pass") pastPass++;
           });
         });
       }
@@ -234,7 +235,7 @@
       trendUps.sort((a, b) => b.pts - a.pts);
       const trendTxt = trendUps.length ? `<div class="risk-note" style="margin-top:6px">📈 <b>Trending toward the gate (${LOOKBACK}d):</b> ${trendUps.slice(0, 4).map(t => `${esc(t.pair)} ${esc(t.band)} ▲+${t.pts.toFixed(1)} pts`).join(" · ")}${trendUps.length > 4 ? ` · +${trendUps.length - 4} more` : ""}</div>` : "";
       el.innerHTML = `<div class="table-wrap"><table class="table gate-table"><thead><tr><th>Pair</th><th>50–59%</th><th>60–69%</th><th>70%+</th></tr></thead><tbody>${body}</tbody></table></div>` +
-        `<div class="muted small" style="margin-top:6px">Each cell: measured directional accuracy (price on the signaled side 10 days later) over that pair's full deep history — daily reference rates since 1999 (~7,150 bars). <b class="gate-pass-txt">Green ≥90%</b> passes the 90% delivery gate · amber 75–89% · red &lt;75% · grey = unmeasured (fewer than 8 signals on this window). <b>${passCount} of ${rows.length * 3}</b> band-pairs pass right now${passCount ? "" : " — with the gate on, signals resume automatically when a band crosses 90%"}.${pairTxt}</div>` +
+        `<div class="muted small" style="margin-top:6px">Each cell: measured directional accuracy (price on the signaled side 10 days later) over that pair's full deep history — daily reference rates since 1999 (~7,150 bars). <b class="gate-pass-txt">Green</b> = the band beats its own claim (50–59% → ≥50%, 60–69% → ≥60%, 70%+ → ≥70%) with n≥20 · amber = within 5 points of its claim · red = below · grey = unmeasured (n&lt;20). <b>${passCount} of ${rows.length * 3}</b> band-pairs pass right now${passCount ? "" : " — with the gate on, signals resume automatically when a band's delivery rises above its claim"}.${pairTxt}</div>` +
         `<div class="muted small" style="margin-top:4px">📚 Daily snapshots: <b>${hist.length}</b> day${hist.length === 1 ? "" : "s"} recorded (capped at ${BT.GATE_HISTORY_CAP})${passTrendTxt}. Trend arrows appear after a few days of dashboard visits.</div>` + trendTxt;
     });
   }
@@ -920,15 +921,15 @@
     if (gate && gate.enabled) {
       const pct = gate.dirRate != null ? Math.round(gate.dirRate * 100) + "%" : null;
       html += gate.unmeasured
-        ? `<div class="pro-warn">🎯 <b>90% delivery gate:</b> the ${esc(gate.band)} band is unmeasured on this pair (${gate.n} samples, needs ≥8) — no measured claim, no signal. Run the Backtest Lab for this pair to arm the gate.</div>`
+        ? `<div class="pro-warn">🎯 <b>Measured-claim delivery gate:</b> the ${esc(gate.band)} band is unmeasured on this pair (${gate.n} samples, needs ≥${gate.minN || 20}) — no measured claim, no signal. Run the Backtest Lab for this pair to arm the gate.</div>`
         : gate.pass
-          ? `<div class="pro-pass">🎯 <b>90% delivery gate ✓</b> — the ${esc(gate.band)} band measured <b>${pct}</b> directional accuracy on this pair (n=${gate.n}) — clears the 90% bar.</div>`
-          : `<div class="pro-veto">🎯 <b>90% delivery gate:</b> the ${esc(gate.band)} band measured only <b>${pct}</b> directional accuracy on this pair (n=${gate.n}) — below the 90% bar, no signal issued.</div>`;
+          ? `<div class="pro-pass">🎯 <b>Measured-claim delivery gate ✓</b> — the ${esc(gate.band)} band measured <b>${pct}</b> directional accuracy on this pair (n=${gate.n}) — beats its own ${Math.round(gate.threshold * 100)}% claim.</div>`
+          : `<div class="pro-veto">🎯 <b>Measured-claim delivery gate:</b> the ${esc(gate.band)} band measured only <b>${pct}</b> directional accuracy on this pair (n=${gate.n}) — below its own ${Math.round(gate.threshold * 100)}% claim, no signal issued.</div>`;
     }
     if (pairGate && pairGate.enabled) {
       const pgPct = pairGate.dirRate != null ? Math.round(pairGate.dirRate * 100) + "%" : null;
       html += pairGate.unmeasured
-        ? `<div class="pro-warn">📉 <b>Pair gate:</b> this pair's history is unmeasured so far (${pairGate.n} samples, needs ≥20) — passing through unmeasured; the 90% delivery gate still applies.</div>`
+        ? `<div class="pro-warn">📉 <b>Pair gate:</b> this pair's history is unmeasured so far (${pairGate.n} samples, needs ≥20) — passing through unmeasured; the measured-claim delivery gate still applies.</div>`
         : pairGate.pass
           ? `<div class="pro-pass">📉 <b>Pair gate ✓</b> — this pair measured <b>${pgPct}</b> pooled directional accuracy on its own history (n=${pairGate.n}) — above the 50% minimum, cleared for trading.</div>`
           : `<div class="pro-veto">📉 <b>Pair gate:</b> this pair delivered only <b>${pgPct}</b> pooled directional accuracy on its own history (n=${pairGate.n}) — below the 50% minimum, historically worse than a coin flip. No signal issued on this pair.</div>`;
@@ -1391,8 +1392,8 @@ const modeTxt = mode === "live" ? "🟢 live · ForexFactory weekly feed"
           return `<tr><td><b>${esc(b.band)}</b></td><td>${b.claimedLo}%</td><td>${b.n}</td><td>${b.dirHits}/${b.n}</td><td>${b.dirRate == null ? "—" : (b.dirRate * 100).toFixed(1) + "%"}</td><td class="small ${vCls}">${vTxt}</td></tr>`;
         }).join("") + `</tbody></table></div>
         <div class="muted small" style="margin-top:6px">Measured against directional accuracy (price on the signaled side after 10 days) — not the 1:6 target rate, which no honest confidence number can promise. Overall directional accuracy: <b>${cal.overall == null ? "—" : (cal.overall * 100).toFixed(1) + "% (" + cal.dirHits + "/" + cal.total + ")"}</b>. The live verdict panel now shows these calibrated odds next to every signal.</div>`;
-      const qual = cal.bands.filter(b => b.n >= 8 && b.dirRate != null && b.dirRate >= 0.9);
-      html += `<div class="muted small" style="margin-top:4px">🎯 <b>90% delivery gate:</b> ${qual.length ? qual.map(b => esc(b.band) + " → " + (b.dirRate * 100).toFixed(1) + "% (n=" + b.n + ")").join(" · ") + " — these band(s) pass; with the gate on, every other band is held to no-signal." : "no band reaches 90% measured delivery on this window — with the gate on, this pair issues no signals."}</div>`;
+      const qual = cal.bands.filter(b => b.n >= (BT.GATE_MIN_N || 20) && b.dirRate != null && b.dirRate >= b.claimedLo / 100);
+      html += `<div class="muted small" style="margin-top:4px">🎯 <b>Measured-claim delivery gate:</b> ${qual.length ? qual.map(b => esc(b.band) + " → " + (b.dirRate * 100).toFixed(1) + "% vs its " + b.claimedLo + "% claim (n=" + b.n + ")").join(" · ") + " — these band(s) beat their own claims; with the gate on, every other band is held to no-signal." : "no band beats its own claim on this window (n≥20) — with the gate on, this pair issues no signals."}</div>`;
     }
     html += `<div class="muted small" style="margin-top:10px">📉 ${o.timeouts} signal${o.timeouts === 1 ? "" : "s"} neither hit TP1 nor the stop within the 10-day hold — excluded from hit rate. Bars of history replayed: ${r.bars}. Signals on consecutive days overlap, so treat counts as a tendency, not independent samples.</div>`;
     el.innerHTML = html;

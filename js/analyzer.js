@@ -515,27 +515,33 @@ let conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, 
         pairGate = { enabled: true, threshold: PG_MIN, dirRate: pgRate, n: pgN, pass };
         if (!pass) { action = "HOLD"; tone = "neutral"; conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, action); }
       } else {
-        /* Unmeasured pair: passes through with a stated warning — the 90%
-         * delivery gate above remains the strict layer for claims. */
+        /* Unmeasured pair: passes through with a stated warning — the
+         * measured-claim delivery gate above remains the strict layer for claims. */
         pairGate = { enabled: true, threshold: PG_MIN, dirRate: pgRate != null ? pgRate : null, n: pgN, pass: false, unmeasured: true };
       }
     }
 
-    /* 90% delivery gate (opt-in, wired from the app): the verdict may only be
-     * issued if this confidence band has MEASURED >= 90% directional delivery on
-     * this pair's own history (minimum 8 samples). Unmeasured bands hold too —
-     * strict by design: no signal without a measured claim behind it. */
+    /* Measured-claim delivery gate (opt-in, wired from the app): the verdict may
+     * only be issued if this confidence band's MEASURED directional delivery
+     * beats its own claim (50–59% must deliver >=50%, 60–69% >=60%, 70%+ >=70%)
+     * on this pair's own history with a meaningful sample (n>=20). Unmeasured
+     * bands hold — strict by design: no signal without a measured claim behind
+     * it. (Redesigned 2026-12: the old absolute >=90% bar became a permanent
+     * HOLD after confidence recalibration — no band on any pair delivers >=90%.) */
     let gate = null;
     if (meta.deliveryGate && action !== "HOLD") {
-      const TH = 0.9, MIN_N = 8;
+      const MIN_N = 20;
+      const CLAIM = { "50\u201359%": 50, "60\u201369%": 60, "70%+": 70 };
       const bandName = conf >= 70 ? "70%+" : conf >= 60 ? "60–69%" : "50–59%";
       const b = (meta.deliveryGate.bands || []).find(x => x.band === bandName);
       if (b && b.n >= MIN_N && b.dirRate != null) {
-        const pass = b.dirRate >= TH;
-        gate = { enabled: true, threshold: TH, band: bandName, dirRate: b.dirRate, n: b.n, pass };
+        const claimLo = b.claimedLo != null ? b.claimedLo : CLAIM[bandName];
+        const claim = claimLo / 100;
+        const pass = b.dirRate >= claim;
+        gate = { enabled: true, threshold: claim, band: bandName, dirRate: b.dirRate, n: b.n, pass };
         if (!pass) { action = "HOLD"; tone = "neutral"; conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, action); }
       } else {
-        gate = { enabled: true, threshold: TH, band: bandName, dirRate: b ? b.dirRate : null, n: b ? b.n : 0, pass: false, unmeasured: true };
+        gate = { enabled: true, threshold: 0.5, band: bandName, dirRate: b ? b.dirRate : null, n: b ? b.n : 0, pass: false, unmeasured: true, minN: MIN_N };
         action = "HOLD"; tone = "neutral";
         conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, action);
       }
@@ -549,15 +555,15 @@ let conf = computeConfidence(total, ex.quality, ind.volatility, meta.timeframe, 
     if (gate) {
       const pct = gate.dirRate != null ? Math.round(gate.dirRate * 100) + "%" : null;
       narrative += gate.unmeasured
-        ? `\n\n🎯 90% DELIVERY GATE — the ${gate.band} band is unmeasured on this pair (needs ≥8 historical signals; have ${gate.n}). No measured claim, no signal: run the Backtest Lab for this pair to arm the gate.`
+        ? `\n\n🎯 MEASURED-CLAIM DELIVERY GATE — the ${gate.band} band is unmeasured on this pair (needs ≥${gate.minN || 20} historical signals; have ${gate.n}). No measured claim, no signal: run the Backtest Lab for this pair to arm the gate.`
         : gate.pass
-          ? `\n\n🎯 90% DELIVERY GATE ✓ — the ${gate.band} band has been directionally right ${pct} of the time on this pair's measured history (n=${gate.n}) — it clears the 90% bar, so the signal stands.`
-          : `\n\n🎯 90% DELIVERY GATE — the ${gate.band} band delivered ${pct} directional accuracy on this pair's history (n=${gate.n}), below the 90% bar. Per the gate you enabled, no signal is issued.`;
+          ? `\n\n🎯 MEASURED-CLAIM DELIVERY GATE ✓ — the ${gate.band} band has been directionally right ${pct} of the time on this pair's measured history (n=${gate.n}), beating its own ${Math.round(gate.threshold * 100)}% claim — so the signal stands.`
+          : `\n\n🎯 MEASURED-CLAIM DELIVERY GATE — the ${gate.band} band delivered ${pct} directional accuracy on this pair's history (n=${gate.n}), below its own ${Math.round(gate.threshold * 100)}% claim. Per the gate you enabled, no signal is issued.`;
     }
     if (pairGate) {
       const pgPct = pairGate.dirRate != null ? Math.round(pairGate.dirRate * 100) + "%" : null;
       narrative += pairGate.unmeasured
-        ? `\n\n📉 PAIR GATE — this pair's own history is unmeasured so far (needs ≥20 lab signals; have ${pairGate.n}). Passing through unmeasured — the 90% delivery gate still applies on top.`
+        ? `\n\n📉 PAIR GATE — this pair's own history is unmeasured so far (needs ≥20 lab signals; have ${pairGate.n}). Passing through unmeasured — the measured-claim delivery gate still applies on top.`
         : pairGate.pass
           ? `\n\n📉 PAIR GATE ✓ — this pair's signals have been directionally right ${pgPct} of the time over its measured history (n=${pairGate.n}), above the ${Math.round(pairGate.threshold * 100)}% minimum — the pair is cleared for trading.`
           : `\n\n📉 PAIR GATE — this pair's signals have delivered only ${pgPct} directional accuracy on its own measured history (n=${pairGate.n}), below the ${Math.round(pairGate.threshold * 100)}% minimum — historically worse than a coin flip. Per the gate you enabled, no signal is issued on this pair.`;

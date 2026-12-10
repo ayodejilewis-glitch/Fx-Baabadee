@@ -115,7 +115,7 @@ const bandsFixture = (rate) => [
   { band: "50\u201359%", claimedLo: 50, n: 20, dirHits: Math.round(20 * rate), dirRate: rate }
 ];
 
-test("delivery gate: band with >=90% measured delivery keeps the signal", () => {
+test("delivery gate: band beating its own measured claim keeps the signal", () => {
   const img = makeCanvasStub(300, 200, paintUptrend);
   const r = A.analyzeChart(img, Object.assign({}, BASE_META, { deliveryGate: { bands: bandsFixture(0.95), total: 60 } }));
   assert.ok(!r.error, r.error || "");
@@ -125,9 +125,9 @@ test("delivery gate: band with >=90% measured delivery keeps the signal", () => 
   assert.ok(r.narrative.includes("DELIVERY GATE"), r.narrative.slice(-300));
 });
 
-test("delivery gate: band below 90% measured delivery is held to HOLD", () => {
+test("delivery gate: band below its own claim is held to HOLD", () => {
   const img = makeCanvasStub(300, 200, paintUptrend);
-  const r = A.analyzeChart(img, Object.assign({}, BASE_META, { deliveryGate: { bands: bandsFixture(0.5), total: 60 } }));
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, { deliveryGate: { bands: bandsFixture(0.45), total: 60 } }));
   assert.ok(!r.error, r.error || "");
   assert.equal(r.action, "HOLD");
   assert.equal(r.gate.pass, false);
@@ -144,10 +144,10 @@ test("delivery gate: unmeasured band is held (strict)", () => {
   assert.ok(r.narrative.includes("unmeasured"), r.narrative.slice(-300));
 });
 
-test("delivery gate: small-sample band (n<8) is treated as unmeasured", () => {
+test("delivery gate: small-sample band (n<20) is treated as unmeasured even with a perfect rate", () => {
   const img = makeCanvasStub(300, 200, paintUptrend);
-  const bands = bandsFixture(1.0).map(b => Object.assign({}, b, { n: 5 }));
-  const r = A.analyzeChart(img, Object.assign({}, BASE_META, { deliveryGate: { bands, total: 15 } }));
+  const bands = bandsFixture(1.0).map(b => Object.assign({}, b, { n: 15 }));
+  const r = A.analyzeChart(img, Object.assign({}, BASE_META, { deliveryGate: { bands, total: 45 } }));
   assert.ok(!r.error, r.error || "");
   assert.equal(r.action, "HOLD");
   assert.equal(r.gate.unmeasured, true);
