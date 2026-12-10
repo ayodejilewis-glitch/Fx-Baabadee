@@ -137,7 +137,7 @@
     const aiBit = r.ai && r.ai.action
       ? `<div class="sig-lv"><span>🤝 AI ensemble (vision)</span><b>${esc(r.ai.action)} ${r.ai.confidence != null ? "· " + esc(r.ai.confidence) + "%" : ""} · ${r.ai.status === "agree" ? "🤝 agreed" : r.ai.status === "dissent" ? "⚔️ dissented" : r.ai.status === "partial" ? "➖ partial" : esc(String(r.ai.status || ""))} <i class="muted">unmeasured opinion</i></b></div>` +
       (r.ai.entry != null || r.ai.stopLoss != null || r.ai.takeProfit != null
-        ? `<div class="muted small">📌 AI plan (approx, from chart): entry ${esc(String(r.ai.entry ?? "—"))} · stop ${esc(String(r.ai.stopLoss ?? "—"))} · target ${esc(String(r.ai.takeProfit ?? "—"))}</div>`
+        ? `<div class="muted small">📌 AI plan${r.ai.entryType === "pullback-limit" ? " (pullback limit)" : r.ai.entryType === "market" ? " (market)" : ""} (approx, from chart): entry ${esc(String(r.ai.entry ?? "—"))} · stop ${esc(String(r.ai.stopLoss ?? "—"))} · target ${esc(String(r.ai.takeProfit ?? "—"))}</div>`
           + (() => {
             if (r.action === "HOLD") return "";
             const ds = [["entry", planDistPips(r.entry, r.ai.entry, r.pair)], ["stop", planDistPips(r.stop, r.ai.stopLoss, r.pair)], ["target", planDistPips(r.tp1, r.ai.takeProfit, r.pair)]].filter(x => x[1] != null);
@@ -573,7 +573,7 @@
     AV.analyzeImage(uploadedImg.src, meta).then(v => {
       v.status = AV.ensembleStatus(r.action, v);
       renderAIOpinion(v, r);
-      try { J.updateSignal(Date.now(), { ai: { action: v.action, confidence: v.confidence, status: v.status.status, entry: v.entry, stopLoss: v.stopLoss, takeProfit: v.takeProfit } }); } catch (e) {}
+      try { J.updateSignal(Date.now(), { ai: { action: v.action, confidence: v.confidence, status: v.status.status, entry: v.entry, entryType: v.entryType, entryReason: v.entryReason, stopLoss: v.stopLoss, takeProfit: v.takeProfit } }); } catch (e) {}
       try { out.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (_) {}
     }).catch(e => {
       out.innerHTML = `<div class="risk-note">⚠️ AI ensemble read failed: ${esc(e.message)} — the measured verdict stands unchanged.</div>`;
@@ -652,7 +652,7 @@
         const v = await AV.analyzeImage(uploadedImg.src, lastMeta);
         v.status = AV.ensembleStatus(lastResult.action, v);
         renderAIOpinion(v, lastResult);
-        try { J.updateSignal(Date.now(), { ai: { action: v.action, confidence: v.confidence, status: v.status.status, entry: v.entry, stopLoss: v.stopLoss, takeProfit: v.takeProfit } }); } catch (e2) {}
+        try { J.updateSignal(Date.now(), { ai: { action: v.action, confidence: v.confidence, status: v.status.status, entry: v.entry, entryType: v.entryType, entryReason: v.entryReason, stopLoss: v.stopLoss, takeProfit: v.takeProfit } }); } catch (e2) {}
         try { out.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (_) {}
       } catch (e) {
         out.innerHTML = `<div class="risk-note">⚠️ AI second opinion failed: ${esc(e.message)}</div>`;
@@ -685,13 +685,41 @@
       const reward = v.action === "SELL" ? v.entry - v.takeProfit : v.takeProfit - v.entry;
       if (risk > 0 && reward > 0) aiRR = (reward / risk).toFixed(2);
     }
+    /* Entry-type labeling + live-price distance: the AI's plan is anchored to
+     * the screenshot, so its entry can be a pending level away from the live
+     * rate — label market vs pullback-limit and show how far it sits. */
+    const aiPk = (lastMeta && (lastMeta.pair || lastMeta.assumedPairKey)) || "";
+    const aiDec = aiPk && F.pipSize ? F.pipSize(String(aiPk).toUpperCase().replace("/", "")) : 4;
+    const aiLive = (() => {
+      try {
+        const key = String(aiPk).toUpperCase().replace("/", "");
+        const m = F.MAJORS && F.MAJORS.find(x => x.pair === key || x.pair.replace("/", "") === key);
+        const q = m && F.getPair(m);
+        if (q && q.rate) return Number(q.rate);
+      } catch (e) { /* fall through to analysis-time price */ }
+      return lastMeta && lastMeta.currentPrice != null ? Number(lastMeta.currentPrice) : null;
+    })();
+    const aiDist = aiLive != null && v.entry != null ? planDistPips(aiLive, v.entry, aiPk) : null;
+    const aiType = v.entryType
+      || (v.entry != null && aiDist != null ? (aiDist <= 10 ? "market" : "pullback-limit") : null);
+    const aiTypeTxt = aiType === "pullback-limit"
+      ? "Pullback limit — a pending level price must travel to (better price, but it may never fill)"
+      : aiType === "market"
+        ? "Market — act at the current price"
+        : null;
+    const aiDistBit = aiDist != null
+      ? `<div class="muted small">Live price ${esc(aiLive.toFixed(aiDec))} — the AI entry sits <b>${aiDist.toFixed(1)} pips ${v.entry > aiLive ? "above" : v.entry < aiLive ? "below" : "at"}</b> it${aiType === "pullback-limit" ? " (order only fills if price pulls back that far)" : ""}.</div>`
+      : "";
     const planBit = hasAiPlan && v.action !== "HOLD" ? `
       <div class="box-label" style="margin-top:10px">📋 AI's own trade plan — approximate levels read from the chart's price axis (independent of Imperium's entry/stop/targets)</div>
       <div class="sig-levels" style="margin:6px 0">
-        <div class="sig-lv"><span>AI entry</span><b>${lv(v.entry)}</b></div>
+        <div class="sig-lv"><span>AI entry${aiTypeTxt ? " · " + (aiType === "pullback-limit" ? "pullback limit" : "market") : ""}</span><b>${lv(v.entry)}</b></div>
         <div class="sig-lv"><span>AI stop loss</span><b>${lv(v.stopLoss)}</b></div>
         <div class="sig-lv"><span>AI take profit</span><b>${lv(v.takeProfit)}</b></div>
       </div>
+      ${aiTypeTxt ? `<div class="muted small"><b>Entry type:</b> ${esc(aiTypeTxt)}</div>` : ""}
+      ${v.entryReason ? `<div class="muted small"><b>Why this level:</b> ${esc(v.entryReason)}</div>` : ""}
+      ${aiDistBit}
       ${aiRR ? `<div class="muted small">Implied R:R of the AI plan ≈ 1:${esc(aiRR)}</div>` : ""}
       <div class="muted small">These are the vision model's unmeasured estimates from the picture — not calibrated levels. Imperium's measured entry/stop/targets remain the recommendation to act on.</div>` : "";
     /* Side-by-side plan comparison: Imperium (measured) vs AI (unmeasured),

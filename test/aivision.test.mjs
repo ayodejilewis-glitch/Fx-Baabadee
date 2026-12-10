@@ -146,5 +146,23 @@ test("parseVerdict: missing/non-numeric plan fields become null (HOLD shape)", (
 test("PROMPT asks the model for its own entry/stop/target, independent and null on HOLD", () => {
   assert.ok(/"entry".*"stopLoss".*"takeProfit"/.test(AV.PROMPT.replace(/\\"/g, '"')));
   assert.ok(/independent of any other system/i.test(AV.PROMPT));
-  assert.ok(/set entry, stopLoss and takeProfit to null/i.test(AV.PROMPT));
+  assert.ok(/set entry, entryType, entryReason, stopLoss and takeProfit to null/i.test(AV.PROMPT));
+});
+
+test("parseVerdict: entryType normalized (market/pullback-limit) and entryReason kept", () => {
+  const v = AV.parseVerdict('{"action":"SELL","confidence":60,"entry":1.0877,"entryType":"pullback-limit","entryReason":"Sell the retest of broken support from below.","stopLoss":1.091,"takeProfit":1.082}');
+  assert.equal(v.entryType, "pullback-limit");
+  assert.ok(/retest of broken support/.test(v.entryReason));
+  const m = AV.parseVerdict('{"action":"BUY","confidence":60,"entry":1.0850,"entryType":"Market"}');
+  assert.equal(m.entryType, "market");
+  const alias = AV.parseVerdict('{"action":"SELL","confidence":60,"entry":1.09,"entryType":"limit"}');
+  assert.equal(alias.entryType, "pullback-limit");
+  const junk = AV.parseVerdict('{"action":"SELL","confidence":60,"entry":1.09,"entryType":"soon"}');
+  assert.equal(junk.entryType, null);
+});
+
+test("PROMPT asks for entryType (market vs pullback-limit) and a one-line entryReason", () => {
+  assert.ok(/"entryType"\s*:\s*"market\|pullback-limit"/.test(AV.PROMPT.replace(/\\"/g, '"')));
+  assert.ok(/may never fill/i.test(AV.PROMPT));
+  assert.ok(/entryReason/i.test(AV.PROMPT));
 });

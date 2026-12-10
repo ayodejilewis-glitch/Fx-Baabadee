@@ -104,12 +104,14 @@
     "Reply with STRICT JSON only, no markdown, in exactly this shape:",
     '{"action":"BUY|SELL|HOLD","confidence":<0-100 integer>,"patterns":["<named pattern>", "..."],',
     '"summary":"<2-3 sentences: what the chart shows and why this action>",',
-    '"entry":<number or null>,"stopLoss":<number or null>,"takeProfit":<number or null>,',
+    '"entry":<number or null>,"entryType":"market|pullback-limit","entryReason":"<one short sentence why this entry level>","stopLoss":<number or null>,"takeProfit":<number or null>,',
     '"support":<number or null>,"resistance":<number or null>,"risks":["<short risk>", "..."]}',
     "Rules: HOLD is a valid answer for unclear charts. Confidence reflects chart clarity, not certainty.",
     "If price-axis labels are readable, use them for support/resistance; otherwise use null.",
     "If the action is BUY or SELL and the price axis is readable, ALSO propose YOUR OWN approximate trade plan, independent of any other system: entry near the current price (or a better level the structure offers), stop loss just beyond the level that invalidates the idea, and one take profit at the nearest opposing structure. Read all three from the chart's price axis; use null where unreadable.",
-    "If the action is HOLD, set entry, stopLoss and takeProfit to null."
+    "entryType: 'market' when the entry sits at or very near the chart's last price (act now), or 'pullback-limit' when it is a pending level price must travel to (e.g. selling a retest of resistance) — a better price that may never fill.",
+    "entryReason: ONE short sentence explaining why that specific entry level (e.g. 'sell the retest of broken support from below').",
+    "If the action is HOLD, set entry, entryType, entryReason, stopLoss and takeProfit to null."
   ].join(" ");
 
   async function fetchJSON(url, opts, timeoutMs) {
@@ -168,6 +170,8 @@
       // The model's own approximate trade plan, read from the chart's price axis
       // (independent of Imperium's measured entry/stop/targets).
       entry: num(v.entry),
+      entryType: (() => { const t = String(v.entryType || "").toLowerCase().replace(/\s+/g, "-"); return t === "market" || t === "pullback-limit" ? t : t === "limit" || t === "pending" ? "pullback-limit" : null; })(),
+      entryReason: String(v.entryReason || "").slice(0, 240),
       stopLoss: num(v.stopLoss),
       takeProfit: num(v.takeProfit),
       patterns: Array.isArray(v.patterns) ? v.patterns.map(String).slice(0, 6) : [],
